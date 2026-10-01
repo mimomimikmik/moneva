@@ -1,0 +1,336 @@
+import 'package:hive_flutter/hive_flutter.dart';
+
+// ═══════════════════════════════════════════════════════════
+// 💾 DATABASE SERVICE — Hive (Lokal, Offline)
+// ═══════════════════════════════════════════════════════════
+class DatabaseService {
+  static const String boxTransactions = 'transactions';
+  static const String boxSettings = 'settings';
+  static const String boxPet = 'pet';
+
+  // ═══ INIT ═══
+  static Future<void> init() async {
+    await Hive.initFlutter();
+
+    // Buka box
+    await Hive.openBox(boxTransactions);
+    await Hive.openBox(boxSettings);
+    await Hive.openBox(boxPet);
+
+    // Set default settings
+    final settings = Hive.box(boxSettings);
+    if (!settings.containsKey('onboarding_done')) {
+      await settings.put('onboarding_done', false);
+    }
+    if (!settings.containsKey('user_name')) {
+      await settings.put('user_name', 'Cantik');
+    }
+
+    // Set default pet
+    final pet = Hive.box(boxPet);
+    if (!pet.containsKey('level')) {
+      await pet.put('level', 1);
+      await pet.put('xp', 0);
+      await pet.put('name', 'Mochi');
+      await pet.put('hunger', 100);
+      await pet.put('streak', 0);
+    }
+  }
+
+  // ═══ TRANSAKSI ═══
+  static Box get transactions => Hive.box(boxTransactions);
+  static Box get settings => Hive.box(boxSettings);
+  static Box get pet => Hive.box(boxPet);
+
+  /// Tambah transaksi
+  static Future<void> addTransaction(Map<String, dynamic> data) async {
+    final id = DateTime.now().millisecondsSinceEpoch.toString();
+    await transactions.put(id, {
+      'id': id,
+      'title': data['title'],
+      'amount': data['amount'],
+      'category': data['category'],
+      'emoji': data['emoji'],
+      'wallet': data['wallet'],
+      'isIncome': data['isIncome'],
+      'date': data['date'].toIso8601String(),
+    });
+
+    // Update pet XP
+    await addXp(10);
+  }
+
+  /// Hapus transaksi
+  static Future<void> deleteTransaction(String id) async {
+    await transactions.delete(id);
+  }
+
+  /// Edit transaksi
+  static Future<void> updateTransaction(
+      String id, Map<String, dynamic> data) async {
+    await transactions.put(id, {
+      ...data,
+      'id': id,
+      'date': data['date'] is String
+          ? data['date']
+          : data['date'].toIso8601String(),
+    });
+  }
+
+  /// Ambil semua transaksi (sorted by date desc)
+  static List<Map<String, dynamic>> getAllTransactions() {
+    final list = transactions.values.map((e) {
+      final map = Map<String, dynamic>.from(e);
+      return map;
+    }).toList();
+
+    list.sort((a, b) {
+      final dateA = DateTime.parse(a['date']);
+      final dateB = DateTime.parse(b['date']);
+      return dateB.compareTo(dateA);
+    });
+
+    return list;
+  }
+
+  /// Filter transaksi
+  static List<Map<String, dynamic>> filterTransactions({
+    String? kategori,
+    String? wallet,
+    DateTime? startDate,
+    DateTime? endDate,
+    bool? isIncome,
+    String? search,
+  }) {
+    var list = getAllTransactions();
+
+    if (kategori != null && kategori.isNotEmpty) {
+      list = list.where((t) => t['category'] == kategori).toList();
+    }
+    if (wallet != null && wallet.isNotEmpty) {
+      list = list.where((t) => t['wallet'] == wallet).toList();
+    }
+    if (isIncome != null) {
+      list = list.where((t) => t['isIncome'] == isIncome).toList();
+    }
+    if (startDate != null) {
+      list = list
+          .where((t) => DateTime.parse(t['date']).isAfter(startDate))
+          .toList();
+    }
+    if (endDate != null) {
+      list = list
+          .where((t) => DateTime.parse(t['date']).isBefore(endDate))
+          .toList();
+    }
+    if (search != null && search.isNotEmpty) {
+      final q = search.toLowerCase();
+      list = list
+          .where((t) =>
+              t['title'].toString().toLowerCase().contains(q) ||
+              t['category'].toString().toLowerCase().contains(q))
+          .toList();
+    }
+
+    return list;
+  }
+
+  /// Total pemasukan
+  static double getTotalIncome() {
+    return getAllTransactions()
+        .where((t) => t['isIncome'] == true)
+        .fold(0.0, (sum, t) => sum + (t['amount'] as num).toDouble());
+  }
+
+  /// Total pengeluaran
+  static double getTotalExpense() {
+    return getAllTransactions()
+        .where((t) => t['isIncome'] == false)
+        .fold(0.0, (sum, t) => sum + (t['amount'] as num).toDouble());
+  }
+
+  /// Saldo
+  static double getBalance() {
+    return getTotalIncome() - getTotalExpense();
+  }
+
+  /// Pengeluaran per kategori
+  static Map<String, double> getExpenseByCategory() {
+    final map = <String, double>{};
+    for (final t in getAllTransactions()) {
+      if (t['isIncome'] == false) {
+        final cat = t['category'] as String;
+        map[cat] = (map[cat] ?? 0) + (t['amount'] as num).toDouble();
+      }
+    }
+    return map;
+  }
+
+  // ═══ PET & GAMIFIKASI ═══
+  static Future<void> addXp(int xp) async {
+    final currentXp = (pet.get('xp') ?? 0) as int;
+    final currentLevel = (pet.get('level') ?? 1) as int;
+    final newXp = currentXp + xp;
+
+    // Level up setiap 100 XP
+    final newLevel = (newXp / 100).floor() + 1;
+
+    await pet.put('xp', newXp);
+    if (newLevel > currentLevel) {
+      await pet.put('level', newLevel);
+    }
+  }
+
+  static int getPetLevel() => (pet.get('level') ?? 1) as int;
+  static int getPetXp() => (pet.get('xp') ?? 0) as int;
+  static String getPetName() => (pet.get('name') ?? 'Mochi') as String;
+  static int getStreak() => (pet.get('streak') ?? 0) as int;
+
+  static Future<void> updateStreak() async {
+    final lastDate = settings.get('last_transaction_date');
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+
+    if (lastDate == null) {
+      await pet.put('streak', 1);
+    } else if (lastDate == today) {
+      // Sudah catat hari ini, tidak perlu update streak
+    } else {
+      final last = DateTime.parse(lastDate);
+      final diff = DateTime.now().difference(last).inDays;
+      if (diff == 1) {
+        final current = (pet.get('streak') ?? 0) as int;
+        await pet.put('streak', current + 1);
+      } else {
+        await pet.put('streak', 1);
+      }
+    }
+
+    await settings.put('last_transaction_date', today);
+  }
+
+  /// Ambil 1 transaksi by ID
+  static Map<String, dynamic>? getTransactionById(String id) {
+    final data = transactions.get(id);
+    if (data == null) return null;
+    return Map<String, dynamic>.from(data);
+  }
+
+  /// Group transaksi by tanggal
+  static Map<String, List<Map<String, dynamic>>> groupByDate() {
+    final all = getAllTransactions();
+    final grouped = <String, List<Map<String, dynamic>>>{};
+
+    for (final t in all) {
+      final date = DateTime.parse(t['date']);
+      final key =
+          '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+      if (!grouped.containsKey(key)) {
+        grouped[key] = [];
+      }
+      grouped[key]!.add(t);
+    }
+
+    return grouped;
+  }
+
+  /// Filter transaksi dengan banyak kriteria
+  static List<Map<String, dynamic>> filterAdvanced({
+    DateTime? startDate,
+    DateTime? endDate,
+    List<String>? categories,
+    List<String>? wallets,
+    bool? isIncome,
+    double? minAmount,
+    double? maxAmount,
+    String? search,
+    String sortBy = 'date_desc',
+  }) {
+    var list = getAllTransactions();
+
+    // Filter tanggal
+    if (startDate != null) {
+      list = list.where((t) {
+        final d = DateTime.parse(t['date']);
+        return d.isAfter(startDate.subtract(const Duration(seconds: 1)));
+      }).toList();
+    }
+    if (endDate != null) {
+      list = list.where((t) {
+        final d = DateTime.parse(t['date']);
+        return d.isBefore(endDate.add(const Duration(days: 1)));
+      }).toList();
+    }
+
+    // Filter kategori
+    if (categories != null && categories.isNotEmpty) {
+      list = list.where((t) => categories.contains(t['category'])).toList();
+    }
+
+    // Filter wallet
+    if (wallets != null && wallets.isNotEmpty) {
+      list = list.where((t) => wallets.contains(t['wallet'])).toList();
+    }
+
+    // Filter tipe
+    if (isIncome != null) {
+      list = list.where((t) => t['isIncome'] == isIncome).toList();
+    }
+
+    // Filter nominal
+    if (minAmount != null) {
+      list = list.where((t) => (t['amount'] as num) >= minAmount).toList();
+    }
+    if (maxAmount != null) {
+      list = list.where((t) => (t['amount'] as num) <= maxAmount).toList();
+    }
+
+    // Filter search
+    if (search != null && search.isNotEmpty) {
+      final q = search.toLowerCase();
+      list = list
+          .where((t) =>
+              t['title'].toString().toLowerCase().contains(q) ||
+              t['category'].toString().toLowerCase().contains(q) ||
+              t['wallet'].toString().toLowerCase().contains(q))
+          .toList();
+    }
+
+    // Sort
+    switch (sortBy) {
+      case 'date_desc':
+        list.sort((a, b) =>
+            DateTime.parse(b['date']).compareTo(DateTime.parse(a['date'])));
+        break;
+      case 'date_asc':
+        list.sort((a, b) =>
+            DateTime.parse(a['date']).compareTo(DateTime.parse(b['date'])));
+        break;
+      case 'amount_desc':
+        list.sort((a, b) => (b['amount'] as num).compareTo(a['amount'] as num));
+        break;
+      case 'amount_asc':
+        list.sort((a, b) => (a['amount'] as num).compareTo(b['amount'] as num));
+        break;
+    }
+
+    return list;
+  }
+
+  /// Ambil daftar kategori unik yang pernah dipakai
+  static List<String> getUsedCategories() {
+    final set = <String>{};
+    for (final t in getAllTransactions()) {
+      set.add(t['category'] as String);
+    }
+    return set.toList()..sort();
+  }
+
+  /// Ambil daftar wallet unik yang pernah dipakai
+  static List<String> getUsedWallets() {
+    final set = <String>{};
+    for (final t in getAllTransactions()) {
+      set.add(t['wallet'] as String);
+    }
+    return set.toList()..sort();
+  }
+}
