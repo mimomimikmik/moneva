@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
-
 import '../theme/app_theme.dart';
+import 'pet_screen.dart';
+import 'achievements_screen.dart';
+import '../services/database_service.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -58,8 +60,24 @@ class ProfileScreen extends StatelessWidget {
             const SizedBox(height: 20),
 
             // Menu
-            _buildMenuItem('🐱', 'Pet Saya', 'Mochi • Level 5'),
-            _buildMenuItem('🏆', 'Pencapaian', '4 badge terkumpul'),
+            _buildMenuItem(
+              '🐱',
+              'Pet Saya',
+              '${DatabaseService.getPetName()} • Level ${DatabaseService.getPetLevel()}',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PetScreen()),
+              ),
+            ),
+            _buildMenuItem(
+              '🏆',
+              'Pencapaian',
+              '${DatabaseService.getUnlockedAchievements().length} badge terkumpul',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AchievementsScreen()),
+              ),
+            ),
             _buildMenuItem('🎯', 'Target & Budget', '3 target aktif'),
             _buildMenuItem('🔒', 'Keamanan', 'PIN aktif'),
             _buildMenuItem('💾', 'Backup & Restore', 'Terakhir: 2 hari lalu'),
@@ -90,43 +108,44 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildMenuItem(String emoji, String title, String subtitle) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.bgCard,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: AppColors.bgSoft,
-              borderRadius: BorderRadius.circular(14),
+  Widget _buildMenuItem(String emoji, String title, String subtitle,
+      {VoidCallback? onTap}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.bgCard,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.bgSoft,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              alignment: Alignment.center,
+              child: Text(emoji, style: const TextStyle(fontSize: 22)),
             ),
-            alignment: Alignment.center,
-            child: Text(emoji, style: const TextStyle(fontSize: 22)),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: AppTextStyles.bodyBold),
-                const SizedBox(height: 2),
-                Text(subtitle, style: AppTextStyles.caption),
-              ],
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: AppTextStyles.bodyBold),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: AppTextStyles.caption),
+                ],
+              ),
             ),
-          ),
-          const Icon(
-            Icons.arrow_forward_ios,
-            color: AppColors.textLight,
-            size: 14,
-          ),
-        ],
+            const Icon(Icons.arrow_forward_ios,
+                color: AppColors.textLight, size: 14),
+          ],
+        ),
       ),
     );
   }

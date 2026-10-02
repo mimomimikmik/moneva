@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:fl_chart/fl_chart.dart';
 import '../theme/app_theme.dart';
 import '../services/database_service.dart';
 
@@ -22,8 +23,8 @@ class StatsScreen extends StatelessWidget {
           final totalExpense = DatabaseService.getTotalExpense();
           final byCategory = DatabaseService.getExpenseByCategory();
           final allTx = DatabaseService.getAllTransactions();
+          final last7Days = DatabaseService.getLast7DaysExpense();
 
-          // Sort kategori by amount desc
           final sortedCats = byCategory.entries.toList()
             ..sort((a, b) => b.value.compareTo(a.value));
 
@@ -38,7 +39,7 @@ class StatsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Summary cards
+                // ═══ SUMMARY ═══
                 Row(
                   children: [
                     Expanded(
@@ -56,9 +57,9 @@ class StatsScreen extends StatelessWidget {
                     )),
                   ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
 
-                // Total transaksi
+                // ═══ SALDO ═══
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -67,70 +68,64 @@ class StatsScreen extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      const Text('📝', style: TextStyle(fontSize: 36)),
+                      const Text('💰', style: TextStyle(fontSize: 36)),
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Total Transaksi',
-                              style: AppTextStyles.body.copyWith(
-                                color: Colors.white.withOpacity(0.9),
-                              ),
-                            ),
+                            Text('Saldo Bersih',
+                                style: AppTextStyles.body.copyWith(
+                                  color: Colors.white.withOpacity(0.9),
+                                )),
                             const SizedBox(height: 4),
                             Text(
-                              '${allTx.length} transaksi',
+                              formatter.format(totalIncome - totalExpense),
                               style: AppTextStyles.heading3.copyWith(
                                 color: Colors.white,
+                                fontSize: 22,
                               ),
                             ),
                           ],
                         ),
                       ),
+                      Text('${allTx.length} tx',
+                          style: AppTextStyles.caption.copyWith(
+                            color: Colors.white.withOpacity(0.8),
+                          )),
                     ],
                   ),
                 ),
                 const SizedBox(height: 20),
 
-                // Chart placeholder
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgCard,
-                    borderRadius: BorderRadius.circular(24),
+                // ═══ PIE CHART ═══
+                if (byCategory.isNotEmpty) ...[
+                  _buildChartCard(
+                    '🍩 Pengeluaran per Kategori',
+                    _buildPieChart(byCategory, totalExpense, formatter),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('🍩 Pengeluaran per Kategori',
-                          style: AppTextStyles.heading3),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        height: 180,
-                        child: Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Text('📊', style: TextStyle(fontSize: 60)),
-                              const SizedBox(height: 8),
-                              Text(
-                                byCategory.isEmpty
-                                    ? 'Belum ada pengeluaran'
-                                    : 'Chart akan di sini',
-                                style: AppTextStyles.body,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
+                  const SizedBox(height: 16),
+                ],
 
-                // Rincian kategori
+                // ═══ LINE CHART (7 hari) ═══
+                if (last7Days.isNotEmpty) ...[
+                  _buildChartCard(
+                    '📈 Tren 7 Hari Terakhir',
+                    _buildLineChart(last7Days),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+
+                // ═══ BAR CHART KATEGORI ═══
+                if (sortedCats.isNotEmpty) ...[
+                  _buildChartCard(
+                    '📊 Top 5 Kategori',
+                    _buildBarChart(sortedCats.take(5).toList()),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+
+                // ═══ RINCIAN KATEGORI ═══
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -147,10 +142,8 @@ class StatsScreen extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 20),
                           child: Center(
-                            child: Text(
-                              'Belum ada transaksi pengeluaran',
-                              style: AppTextStyles.caption,
-                            ),
+                            child: Text('Belum ada transaksi pengeluaran',
+                                style: AppTextStyles.caption),
                           ),
                         )
                       else
@@ -172,6 +165,262 @@ class StatsScreen extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildChartCard(String title, Widget chart) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: AppTextStyles.heading3),
+          const SizedBox(height: 20),
+          chart,
+        ],
+      ),
+    );
+  }
+
+  // ═══ PIE CHART ═══
+  Widget _buildPieChart(
+      Map<String, double> byCategory, double total, NumberFormat formatter) {
+    final entries = byCategory.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final top5 = entries.take(5).toList();
+
+    // Kalau ada lebih dari 5, gabung sisanya
+    if (entries.length > 5) {
+      final others = entries.skip(5).fold(0.0, (sum, e) => sum + e.value);
+      top5.add(MapEntry('Lainnya', others));
+    }
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 200,
+          child: PieChart(
+            PieChartData(
+              sectionsSpace: 2,
+              centerSpaceRadius: 50,
+              sections: top5.map((entry) {
+                final percent = entry.value / total;
+                return PieChartSectionData(
+                  value: entry.value,
+                  title: '${(percent * 100).toStringAsFixed(0)}%',
+                  color: _colorForCategory(entry.key),
+                  radius: 60,
+                  titleStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        // Legend
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: top5.map((entry) {
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: _colorForCategory(entry.key),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '${entry.key} (${formatter.format(entry.value)})',
+                  style: AppTextStyles.caption,
+                ),
+              ],
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  // ═══ LINE CHART ═══
+  Widget _buildLineChart(List<Map<String, dynamic>> data) {
+    final maxY =
+        data.fold(0.0, (max, d) => d['amount'] > max ? d['amount'] : max);
+
+    return SizedBox(
+      height: 180,
+      child: LineChart(
+        LineChartData(
+          gridData: FlGridData(
+            show: true,
+            drawVerticalLine: false,
+            horizontalInterval: maxY > 0 ? maxY / 4 : 100000,
+            getDrawingHorizontalLine: (value) => FlLine(
+              color: AppColors.primaryLight,
+              strokeWidth: 1,
+              dashArray: [3, 3],
+            ),
+          ),
+          titlesData: FlTitlesData(
+            topTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false),
+            ),
+            rightTitles: const AxisTitles(
+              sideTitles: SideTitles(showTitles: false),
+            ),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                getTitlesWidget: (value, meta) {
+                  final index = value.toInt();
+                  if (index < 0 || index >= data.length) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      data[index]['label'],
+                      style: AppTextStyles.caption.copyWith(fontSize: 10),
+                    ),
+                  );
+                },
+              ),
+            ),
+            leftTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 50,
+                getTitlesWidget: (value, meta) {
+                  if (value == 0) return const SizedBox.shrink();
+                  if (value >= 1000000) {
+                    return Text('${(value / 1000000).toStringAsFixed(1)}M',
+                        style: AppTextStyles.caption.copyWith(fontSize: 10));
+                  }
+                  if (value >= 1000) {
+                    return Text('${(value / 1000).toStringAsFixed(0)}k',
+                        style: AppTextStyles.caption.copyWith(fontSize: 10));
+                  }
+                  return Text(value.toStringAsFixed(0),
+                      style: AppTextStyles.caption.copyWith(fontSize: 10));
+                },
+              ),
+            ),
+          ),
+          borderData: FlBorderData(show: false),
+          lineBarsData: [
+            LineChartBarData(
+              spots: data.asMap().entries.map((e) {
+                return FlSpot(e.key.toDouble(), e.value['amount']);
+              }).toList(),
+              isCurved: true,
+              color: AppColors.primary,
+              barWidth: 3,
+              isStrokeCapRound: true,
+              dotData: FlDotData(
+                show: true,
+                getDotPainter: (spot, percent, barData, index) =>
+                    FlDotCirclePainter(
+                  radius: 4,
+                  color: Colors.white,
+                  strokeWidth: 2,
+                  strokeColor: AppColors.primary,
+                ),
+              ),
+              belowBarData: BarAreaData(
+                show: true,
+                color: AppColors.primary.withOpacity(0.15),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ═══ BAR CHART ═══
+  Widget _buildBarChart(List<MapEntry<String, double>> data) {
+    final maxY = data.fold(0.0, (max, d) => d.value > max ? d.value : max);
+
+    return SizedBox(
+      height: 200,
+      child: BarChart(
+        BarChartData(
+          alignment: BarChartAlignment.spaceAround,
+          maxY: maxY * 1.2,
+          barTouchData: BarTouchData(
+            touchTooltipData: BarTouchTooltipData(
+              getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                final entry = data[group.x];
+                return BarTooltipItem(
+                  '${entry.key}\n${NumberFormat.currency(
+                    locale: 'id_ID',
+                    symbol: 'Rp ',
+                    decimalDigits: 0,
+                  ).format(entry.value)}',
+                  TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                );
+              },
+            ),
+          ),
+          titlesData: FlTitlesData(
+            topTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            rightTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            leftTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                getTitlesWidget: (value, meta) {
+                  final index = value.toInt();
+                  if (index < 0 || index >= data.length) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _emojiForCategory(data[index].key),
+                      style: const TextStyle(fontSize: 20),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          borderData: FlBorderData(show: false),
+          gridData: const FlGridData(show: false),
+          barGroups: data.asMap().entries.map((e) {
+            return BarChartGroupData(
+              x: e.key,
+              barRods: [
+                BarChartRodData(
+                  toY: e.value.value,
+                  color: _colorForCategory(e.value.key),
+                  width: 28,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ],
+            );
+          }).toList(),
+        ),
       ),
     );
   }
@@ -229,7 +478,9 @@ class StatsScreen extends StatelessWidget {
                     value: percent,
                     minHeight: 6,
                     backgroundColor: AppColors.bgSoft,
-                    valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+                    valueColor: AlwaysStoppedAnimation(
+                      _colorForCategory(name),
+                    ),
                   ),
                 ),
               ],
@@ -251,15 +502,38 @@ class StatsScreen extends StatelessWidget {
       'Hiburan': '🎬',
       'Pendidikan': '📚',
       'Rumah': '🏠',
-      'Gaji': '💰',
-      'Bonus': '🎁',
-      'Investasi': '📈',
-      'Hadiah': '💝',
       'Tagihan': '🧾',
       'Listrik': '⚡',
       'Pulsa': '📱',
       'Lainnya': '📦',
+      'Gaji': '💰',
+      'Bonus': '🎁',
+      'Investasi': '📈',
+      'Hadiah': '💝',
     };
     return map[name] ?? '📦';
+  }
+
+  Color _colorForCategory(String name) {
+    const map = {
+      'Makanan': Color(0xFFFFB74D),
+      'Minuman': Color(0xFFFF8A80),
+      'Transport': Color(0xFF9575CD),
+      'Belanja': Color(0xFFF06292),
+      'Beauty': Color(0xFFFF80AB),
+      'Kesehatan': Color(0xFF4DB6AC),
+      'Hiburan': Color(0xFFBA68C8),
+      'Pendidikan': Color(0xFF7986CB),
+      'Rumah': Color(0xFFFFB74D),
+      'Tagihan': Color(0xFF64B5F6),
+      'Listrik': Color(0xFFFFD54F),
+      'Pulsa': Color(0xFF4FC3F7),
+      'Lainnya': Color(0xFFB0BEC5),
+      'Gaji': Color(0xFF81C784),
+      'Bonus': Color(0xFFFFD54F),
+      'Investasi': Color(0xFF4DD0E1),
+      'Hadiah': Color(0xFFF48FB1),
+    };
+    return map[name] ?? const Color(0xFFB0BEC5);
   }
 }

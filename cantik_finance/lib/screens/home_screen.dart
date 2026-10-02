@@ -6,6 +6,7 @@ import '../services/database_service.dart';
 import '../widgets/transaction_tile.dart';
 import 'transaction_detail_screen.dart';
 import 'all_transactions_screen.dart';
+import 'pet_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -37,7 +38,7 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(height: 20),
                   _buildVoiceButton(context),
                   const SizedBox(height: 24),
-                  _buildPetCard(),
+                  _buildPetCard(context),
                   const SizedBox(height: 24),
                   _buildRecentHeader(context),
                   const SizedBox(height: 12),
@@ -197,48 +198,65 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildPetCard() {
+  Widget _buildPetCard(BuildContext context) {
     final level = DatabaseService.getPetLevel();
     final xp = DatabaseService.getPetXp();
     final petName = DatabaseService.getPetName();
-    final progress = (xp % 100) / 100;
+    final progress = DatabaseService.getXpProgress();
+    final remaining = DatabaseService.getXpRemaining();
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: AppColors.pinkGradient,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Row(
-        children: [
-          const Text('🐱', style: TextStyle(fontSize: 48)),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('$petName • Level $level',
-                    style:
-                        AppTextStyles.heading3.copyWith(color: Colors.white)),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 8,
-                    backgroundColor: Colors.white.withOpacity(0.3),
-                    valueColor: const AlwaysStoppedAnimation(Colors.white),
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const PetScreen()),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          gradient: AppColors.pinkGradient,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          children: [
+            const Text('🐱', style: TextStyle(fontSize: 48)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('$petName • Level $level',
+                            style: AppTextStyles.heading3
+                                .copyWith(color: Colors.white)),
+                      ),
+                      const Icon(Icons.arrow_forward_ios,
+                          color: Colors.white, size: 14),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text('${100 - (xp % 100)} XP lagi naik level!',
-                    style: AppTextStyles.caption.copyWith(
-                      color: Colors.white.withOpacity(0.9),
-                    )),
-              ],
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 8,
+                      backgroundColor: Colors.white.withOpacity(0.3),
+                      valueColor: const AlwaysStoppedAnimation(Colors.white),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text('$remaining XP lagi naik level!',
+                      style: AppTextStyles.caption.copyWith(
+                        color: Colors.white.withOpacity(0.9),
+                      )),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

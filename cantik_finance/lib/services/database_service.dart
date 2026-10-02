@@ -333,4 +333,148 @@ class DatabaseService {
     }
     return set.toList()..sort();
   }
+
+  // ═══════════════════════════════════════════════════════════
+  // 🐱 PET SYSTEM
+  // ═══════════════════════════════════════════════════════════
+
+  /// XP yang dibutuhkan untuk naik level (formula: 100 * level)
+  static int getXpForNextLevel() {
+    final level = getPetLevel();
+    return 100 * level;
+  }
+
+  /// Progress XP (0.0 - 1.0)
+  static double getXpProgress() {
+    final xp = getPetXp();
+    final level = getPetLevel();
+    final currentLevelStartXp = 100 * (level - 1) * level ~/ 2;
+    final nextLevelXp = 100 * level * (level + 1) ~/ 2;
+    final progress =
+        (xp - currentLevelStartXp) / (nextLevelXp - currentLevelStartXp);
+    return progress.clamp(0.0, 1.0);
+  }
+
+  /// XP remaining untuk naik level
+  static int getXpRemaining() {
+    final xp = getPetXp();
+    final level = getPetLevel();
+    final nextLevelXp = 100 * level * (level + 1) ~/ 2;
+    return nextLevelXp - xp;
+  }
+
+  /// Set nama pet
+  static Future<void> setPetName(String name) async {
+    await pet.put('name', name);
+  }
+
+  /// Level up manual (untuk testing)
+  static Future<void> debugLevelUp() async {
+    await pet.put('level', getPetLevel() + 1);
+  }
+
+  /// Beri makan pet
+  static Future<void> feedPet() async {
+    final hunger = (pet.get('hunger') ?? 100) as int;
+    final newHunger = (hunger + 20).clamp(0, 100);
+    await pet.put('hunger', newHunger);
+    await addXp(5);
+  }
+
+  /// Reset pet (untuk testing)
+  static Future<void> resetPet() async {
+    await pet.put('level', 1);
+    await pet.put('xp', 0);
+    await pet.put('streak', 0);
+    await pet.put('hunger', 100);
+    await pet.put('name', 'Mochi');
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // 🏆 ACHIEVEMENT SYSTEM
+  // ═══════════════════════════════════════════════════════════
+
+  /// Cek achievement mana yang unlocked
+  static Set<String> getUnlockedAchievements() {
+    final unlocked =
+        settings.get('unlocked_achievements', defaultValue: <String>[]) as List;
+    return unlocked.map((e) => e.toString()).toSet();
+  }
+
+  /// Unlock achievement
+  static Future<bool> unlockAchievement(String id) async {
+    final current = getUnlockedAchievements();
+    if (current.contains(id)) return false;
+
+    current.add(id);
+    await settings.put('unlocked_achievements', current.toList());
+    return true;
+  }
+
+  /// Statistik untuk cek achievement
+  static Map<String, dynamic> getStats() {
+    final all = getAllTransactions();
+    final income = getTotalIncome();
+    final expense = getTotalExpense();
+    final byCategory = getExpenseByCategory();
+
+    // Kategori paling sering
+    final catCount = <String, int>{};
+    for (final t in all) {
+      final cat = t['category'] as String;
+      catCount[cat] = (catCount[cat] ?? 0) + 1;
+    }
+    final topCategory = catCount.entries.isEmpty
+        ? null
+        : catCount.entries.reduce((a, b) => a.value > b.value ? a : b).key;
+
+    return {
+      'totalTransactions': all.length,
+      'totalIncome': income,
+      'totalExpense': expense,
+      'balance': income - expense,
+      'byCategory': byCategory,
+      'topCategory': topCategory,
+      'streak': getStreak(),
+      'petLevel': getPetLevel(),
+      'petXp': getPetXp(),
+    };
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // 📊 CHART DATA
+  // ═══════════════════════════════════════════════════════════
+
+  /// Data pengeluaran 7 hari terakhir
+  static List<Map<String, dynamic>> getLast7DaysExpense() {
+    final result = <Map<String, dynamic>>[];
+    final now = DateTime.now();
+
+    for (int i = 6; i >= 0; i--) {
+      final date =
+          DateTime(now.year, now.month, now.day).subtract(Duration(days: i));
+      final nextDate = date.add(const Duration(days: 1));
+
+      double total = 0;
+      for (final t in getAllTransactions()) {
+        final d = DateTime.parse(t['date']);
+        if (d.isAfter(date) && d.isBefore(nextDate) && t['isIncome'] == false) {
+          total += (t['amount'] as num).toDouble();
+        }
+      }
+
+      result.add({
+        'date': date,
+        'label': _getDayLabel(date),
+        'amount': total,
+      });
+    }
+
+    return result;
+  }
+
+  static String _getDayLabel(DateTime date) {
+    const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+    return days[date.weekday - 1];
+  }
 }
