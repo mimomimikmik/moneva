@@ -6,6 +6,10 @@ import '../services/database_service.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../services/voice_parser.dart';
+import 'dart:io';
+import 'package:image_picker/image_picker.dart';
+import '../services/ocr_service.dart';
+import '../services/struk_parser.dart';
 
 class AddScreen extends StatefulWidget {
   final VoidCallback? onSaved;
@@ -32,6 +36,11 @@ class _AddScreenState extends State<AddScreen> {
   bool _isListening = false;
   bool _speechAvailable = false;
   String _liveVoiceText = '';
+  final ValueNotifier<String> _voiceNotifier = ValueNotifier<String>('');
+
+  // ═══ SCAN STRUK STATE ═══ (BARU)
+  final ImagePicker _picker = ImagePicker();
+  bool _isScanning = false;
 
   bool _isIncome = false;
   String? _selectedCategory;
@@ -131,6 +140,21 @@ class _AddScreenState extends State<AddScreen> {
               )
             : null,
         actions: [
+          // ⬇️ TOMBOL SCAN STRUK (BARU)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: IconButton(
+              icon: Icon(
+                _isScanning
+                    ? Icons.hourglass_top
+                    : Icons.document_scanner_outlined,
+                color: _isScanning ? AppColors.warning : AppColors.primary,
+                size: 26,
+              ),
+              tooltip: 'Scan struk',
+              onPressed: _isScanning ? null : _showScanOptions,
+            ),
+          ),
           // ⬇️ TOMBOL VOICE
           Padding(
             padding: const EdgeInsets.only(right: 8),
@@ -689,9 +713,6 @@ class _AddScreenState extends State<AddScreen> {
     }
   }
 
-  // ═══ Bottom Sheet Saat Bicara ═══
-  final ValueNotifier<String> _voiceNotifier = ValueNotifier<String>('');
-
   void _showVoiceListeningSheet() {
     _voiceNotifier.value = _liveVoiceText;
 
@@ -1055,6 +1076,411 @@ class _AddScreenState extends State<AddScreen> {
     });
 
     _showSnackbar('✅ Form terisi otomatis!', AppColors.success);
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // 📸 SCAN STRUK
+  // ═══════════════════════════════════════════════════════════
+
+  /// Tampilkan pilihan sumber: Kamera atau Galeri
+  void _showScanOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(24),
+        decoration: const BoxDecoration(
+          color: AppColors.bg,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.textLight,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            Row(
+              children: [
+                const Text('📸', style: TextStyle(fontSize: 28)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Scan Struk', style: AppTextStyles.heading3),
+                      Text('Foto struk untuk isi otomatis',
+                          style: AppTextStyles.caption),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+
+            // Tombol Kamera
+            _buildScanOption(
+              icon: Icons.camera_alt,
+              title: 'Ambil Foto',
+              subtitle: 'Foto struk langsung dari kamera',
+              color: AppColors.primary,
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickAndScan(ImageSource.camera);
+              },
+            ),
+            const SizedBox(height: 12),
+
+            // Tombol Galeri
+            _buildScanOption(
+              icon: Icons.photo_library,
+              title: 'Pilih dari Galeri',
+              subtitle: 'Pilih foto struk yang sudah ada',
+              color: AppColors.accent,
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickAndScan(ImageSource.gallery);
+              },
+            ),
+            const SizedBox(height: 12),
+
+            // Batal
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScanOption({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.bgCard,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withOpacity(0.3), width: 1.5),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: color, size: 24),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: AppTextStyles.bodyBold),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: AppTextStyles.caption),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios, color: AppColors.textLight, size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Pilih gambar & proses OCR
+  Future<void> _pickAndScan(ImageSource source) async {
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 90,
+        maxWidth: 1920,
+      );
+
+      if (picked == null) return;
+
+      setState(() => _isScanning = true);
+      _showScanningSheet();
+
+      final imageFile = File(picked.path);
+
+      // 1. OCR
+      final text = await OcrService.extractText(imageFile);
+
+      // 2. Parse
+      final result = StrukParser.parse(text);
+
+      // 3. Tutup loading sheet
+      if (mounted) Navigator.pop(context);
+
+      setState(() => _isScanning = false);
+
+      // 4. Tampilkan hasil
+      if (mounted) _showScanResult(result, imageFile);
+    } catch (e) {
+      setState(() => _isScanning = false);
+      if (mounted) {
+        Navigator.pop(context);
+        _showSnackbar('❌ Error scan: $e', AppColors.danger);
+      }
+    }
+  }
+
+  /// Bottom sheet loading saat scan
+  void _showScanningSheet() {
+    showModalBottomSheet(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(32),
+        decoration: const BoxDecoration(
+          color: AppColors.bg,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(
+              width: 60,
+              height: 60,
+              child: CircularProgressIndicator(strokeWidth: 4),
+            ),
+            const SizedBox(height: 20),
+            Text('🔍 Menganalisis struk...', style: AppTextStyles.heading3),
+            const SizedBox(height: 8),
+            Text('Mohon tunggu sebentar', style: AppTextStyles.caption),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Tampilkan hasil scan dengan preview
+  void _showScanResult(StrukParserResult result, File imageFile) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(24),
+        decoration: const BoxDecoration(
+          color: AppColors.bg,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.textLight,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Header
+              Row(
+                children: [
+                  const Text('📸', style: TextStyle(fontSize: 28)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Hasil Scan Struk', style: AppTextStyles.heading3),
+                        Text('Cek dulu sebelum diisi',
+                            style: AppTextStyles.caption),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              // Preview gambar
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Image.file(
+                  imageFile,
+                  height: 150,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Parsed fields
+              _buildScanPreviewRow(
+                  '💰 Nominal',
+                  result.amount != null
+                      ? StrukParser.formatAmount(result.amount!)
+                      : '❌ Tidak terdeteksi',
+                  result.amount != null),
+              _buildScanPreviewRow(
+                  '🏪 Merchant',
+                  result.merchant ?? '❌ Tidak terdeteksi',
+                  result.merchant != null),
+              _buildScanPreviewRow(
+                  '📅 Tanggal',
+                  result.date != null
+                      ? DateFormat('EEEE, d MMMM yyyy', 'id_ID')
+                          .format(result.date!)
+                      : '❌ Tidak terdeteksi',
+                  result.date != null),
+              _buildScanPreviewRow(
+                  '🏷️ Kategori',
+                  result.category != null
+                      ? '${result.emoji} ${result.category}'
+                      : '❌ Tidak terdeteksi',
+                  result.category != null),
+
+              const SizedBox(height: 20),
+
+              // Tombol
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        foregroundColor: AppColors.textMedium,
+                        side: BorderSide(color: AppColors.primaryLight),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text('Tutup'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        _applyScanResult(result);
+                        Navigator.pop(ctx);
+                      },
+                      icon: const Icon(Icons.check_circle),
+                      label: const Text('Isi Form'),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScanPreviewRow(String label, String value, bool detected) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(label, style: AppTextStyles.body),
+          ),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: detected
+                    ? AppColors.mint.withOpacity(0.2)
+                    : AppColors.danger.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                value,
+                style: AppTextStyles.bodyBold.copyWith(
+                  color: detected ? AppColors.success : AppColors.danger,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Apply hasil scan ke form
+  void _applyScanResult(StrukParserResult result) {
+    setState(() {
+      // Nominal
+      if (result.amount != null) {
+        _amountController.text = result.amount!.toInt().toString();
+      }
+
+      // Keterangan — pakai merchant atau item pertama
+      if (result.merchant != null) {
+        _titleController.text = result.merchant!;
+      } else if (result.items.isNotEmpty) {
+        _titleController.text = result.items.first;
+      }
+
+      // Kategori
+      if (result.category != null) {
+        _selectedCategory = result.category;
+        _selectedEmoji = result.emoji;
+      }
+
+      // Tanggal
+      if (result.date != null) {
+        // Gabung dengan jam sekarang
+        final now = DateTime.now();
+        _selectedDate = DateTime(
+          result.date!.year,
+          result.date!.month,
+          result.date!.day,
+          now.hour,
+          now.minute,
+        );
+      }
+
+      // Set sebagai pengeluaran
+      _isIncome = false;
+    });
+
+    _showSnackbar('✅ Form terisi dari struk!', AppColors.success);
   }
 
   void _showSnackbar(String msg, Color color) {
