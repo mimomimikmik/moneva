@@ -3,15 +3,20 @@ import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
 import '../models/transaction.dart';
 import '../services/database_service.dart';
+import 'package:speech_to_text/speech_to_text.dart';
+import 'package:permission_handler/permission_handler.dart';
+import '../services/voice_parser.dart';
 
 class AddScreen extends StatefulWidget {
   final VoidCallback? onSaved;
-  final Map<String, dynamic>? existingTransaction; // ⬅️ BARU untuk edit
+  final Map<String, dynamic>? existingTransaction;
+  final bool autoStartVoice; // ⬅️ BARU
 
   const AddScreen({
     super.key,
     this.onSaved,
     this.existingTransaction,
+    this.autoStartVoice = false, // ⬅️ BARU
   });
 
   @override
@@ -21,6 +26,12 @@ class AddScreen extends StatefulWidget {
 class _AddScreenState extends State<AddScreen> {
   final _amountController = TextEditingController();
   final _titleController = TextEditingController();
+
+  // ═══ STATE BARU UNTUK VOICE ═══
+  final SpeechToText _speech = SpeechToText();
+  bool _isListening = false;
+  bool _speechAvailable = false;
+  String _liveVoiceText = '';
 
   bool _isIncome = false;
   String? _selectedCategory;
@@ -33,6 +44,18 @@ class _AddScreenState extends State<AddScreen> {
   @override
   void initState() {
     super.initState();
+    _initSpeech(); // ⬅️ INIT VOICE
+
+    // Auto-start voice kalau dipanggil dari tombol Home
+    if (widget.autoStartVoice) {
+      // Delay dikit biar speech init selesai dulu
+      Future.delayed(const Duration(milliseconds: 800), () {
+        if (mounted && _speechAvailable) {
+          _toggleVoiceInput();
+        }
+      });
+    }
+
     if (_isEditMode) {
       final t = widget.existingTransaction!;
       _amountController.text = (t['amount'] as num).toInt().toString();
@@ -45,10 +68,50 @@ class _AddScreenState extends State<AddScreen> {
     }
   }
 
+  // ═══ INIT SPEECH ═══
+  Future<void> _initSpeech() async {
+    try {
+      final available = await _speech.initialize(
+        onStatus: (status) {
+          print('[VOICE] Status: $status');
+          if (status == 'done' || status == 'notListening') {
+            if (mounted) setState(() => _isListening = false);
+          }
+        },
+        onError: (error) {
+          print(
+              '[VOICE] Error: ${error.errorMsg}, permanent: ${error.permanent}');
+          if (mounted) {
+            setState(() => _isListening = false);
+
+            // Kalau error_no_match, jangan tampilkan error ke user
+            if (error.errorMsg == 'error_no_match') {
+              _showSnackbar('🎤 Suara tidak terdeteksi. Coba lagi ya!',
+                  AppColors.warning);
+            } else if (error.errorMsg == 'error_speech_timeout') {
+              _showSnackbar(
+                  '⏱️ Tidak ada suara. Bicara lebih keras?', AppColors.warning);
+            } else if (error.errorMsg.contains('permission')) {
+              _showSnackbar('⚠️ Izin mikrofon ditolak', AppColors.danger);
+            } else {
+              _showSnackbar('❌ Error: ${error.errorMsg}', AppColors.danger);
+            }
+          }
+        },
+      );
+      if (mounted) {
+        setState(() => _speechAvailable = available);
+      }
+    } catch (e) {
+      print('[VOICE] Init error: $e');
+    }
+  }
+
   @override
   void dispose() {
     _amountController.dispose();
     _titleController.dispose();
+    _speech.stop(); // ⬅️ STOP SPEECH
     super.dispose();
   }
 
@@ -67,6 +130,21 @@ class _AddScreenState extends State<AddScreen> {
                 onPressed: () => Navigator.pop(context),
               )
             : null,
+        actions: [
+          // ⬇️ TOMBOL VOICE
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: IconButton(
+              icon: Icon(
+                _isListening ? Icons.stop_circle : Icons.mic,
+                color: _isListening ? AppColors.danger : AppColors.primary,
+                size: 28,
+              ),
+              tooltip: 'Bicara untuk isi form',
+              onPressed: _speechAvailable ? _toggleVoiceInput : null,
+            ),
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -537,6 +615,446 @@ class _AddScreenState extends State<AddScreen> {
     } catch (e) {
       _showSnackbar('❌ Gagal simpan: $e', AppColors.danger);
     }
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // 🎤 VOICE INPUT
+  // ═══════════════════════════════════════════════════════════
+  Future<void> _toggleVoiceInput() async {
+    // Cek izin mikrofon
+    final status = await Permission.microphone.status;
+    if (!status.isGranted) {
+      final result = await Permission.microphone.request();
+      if (!result.isGranted) {
+        _showSnackbar('⚠️ Izin mikrofon dibutuhkan', AppColors.danger);
+        return;
+      }
+    }
+
+    if (_isListening) {
+      // Stop
+      await _speech.stop();
+      setState(() => _isListening = false);
+
+      // Kalau ada hasil, proses
+      if (_liveVoiceText.trim().isNotEmpty) {
+        _processVoiceResult(_liveVoiceText);
+      }
+    } else {
+      // Start
+      setState(() {
+        _isListening = true;
+        _liveVoiceText = '';
+      });
+
+      // Tampilkan bottom sheet
+      _showVoiceListeningSheet();
+
+      // Coba id_ID dulu, fallback ke en_US
+      final locales = await _speech.locales();
+      final hasIndonesian = locales.any((l) => l.localeId.startsWith('id'));
+      final localeId = hasIndonesian ? 'id_ID' : 'en_US';
+
+      // Cek availability
+      if (!_speechAvailable) {
+        _showSnackbar(
+            '⚠️ Speech recognition tidak tersedia di HP ini', AppColors.danger);
+        return;
+      }
+
+      // Cek izin mikrofon
+      final status = await Permission.microphone.status;
+      if (!status.isGranted) {
+        final result = await Permission.microphone.request();
+        if (!result.isGranted) {
+          _showSnackbar('⚠️ Izin mikrofon dibutuhkan', AppColors.danger);
+          return;
+        }
+      }
+
+      await _speech.listen(
+        onResult: (result) {
+          setState(() => _liveVoiceText = result.recognizedWords);
+          _voiceNotifier.value = result.recognizedWords;
+        },
+        localeId: 'id_ID',
+        listenFor: const Duration(minutes: 2), // ⬅️ Perpanjang total
+        pauseFor: const Duration(seconds: 10), // ⬅️ Perpanjang jeda
+        listenOptions: SpeechListenOptions(
+          partialResults: true,
+          cancelOnError: false, // ⬅️ Jangan cancel kalau error
+          enableHapticFeedback: true, // ⬅️ Vibrate feedback
+        ),
+      );
+    }
+  }
+
+  // ═══ Bottom Sheet Saat Bicara ═══
+  final ValueNotifier<String> _voiceNotifier = ValueNotifier<String>('');
+
+  void _showVoiceListeningSheet() {
+    _voiceNotifier.value = _liveVoiceText;
+
+    showModalBottomSheet(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Container(
+              padding: const EdgeInsets.all(24),
+              decoration: const BoxDecoration(
+                color: AppColors.bg,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Handle bar
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.textLight,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Mic animasi
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      gradient: AppColors.pinkGradient,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.accent.withOpacity(0.4),
+                          blurRadius: 30,
+                          spreadRadius: 5,
+                        ),
+                      ],
+                    ),
+                    child: const Icon(Icons.mic, color: Colors.white, size: 40),
+                  ),
+                  const SizedBox(height: 16),
+
+                  Text('🎤 Mendengarkan...', style: AppTextStyles.heading3),
+                  const SizedBox(height: 8),
+                  Text('Coba ucapkan:', style: AppTextStyles.caption),
+                  const SizedBox(height: 4),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.bgSoft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '"Tadi makan 25 ribu pakai GoPay"',
+                      style: AppTextStyles.body.copyWith(
+                        fontStyle: FontStyle.italic,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Live text
+                  ValueListenableBuilder<String>(
+                    valueListenable: _voiceNotifier,
+                    builder: (context, value, _) {
+                      return Container(
+                        padding: const EdgeInsets.all(16),
+                        width: double.infinity,
+                        constraints: const BoxConstraints(minHeight: 80),
+                        decoration: BoxDecoration(
+                          color: AppColors.bgCard,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AppColors.primaryLight,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Text(
+                          value.isEmpty ? 'Mulai bicara...' : value,
+                          style: value.isEmpty
+                              ? AppTextStyles.caption
+                              : AppTextStyles.bodyBold,
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Tombol
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            await _speech.stop();
+                            if (mounted) {
+                              setState(() => _isListening = false);
+                              Navigator.pop(ctx);
+                            }
+                          },
+                          icon: const Icon(Icons.close),
+                          label: const Text('Batal'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            foregroundColor: AppColors.danger,
+                            side: BorderSide(color: AppColors.danger),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () async {
+                            await _speech.stop();
+                            if (mounted) {
+                              setState(() => _isListening = false);
+                              Navigator.pop(ctx);
+                              // Proses hasil
+                              if (_liveVoiceText.trim().isNotEmpty) {
+                                _processVoiceResult(_liveVoiceText);
+                              }
+                            }
+                          },
+                          icon: const Icon(Icons.check),
+                          label: const Text('Selesai'),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ═══ Proses Hasil Voice ═══
+  void _processVoiceResult(String text) {
+    final result = VoiceParser.parse(text);
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(24),
+        decoration: const BoxDecoration(
+          color: AppColors.bg,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.textLight,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            Row(
+              children: [
+                const Text('🎤', style: TextStyle(fontSize: 28)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Hasil Deteksi', style: AppTextStyles.heading3),
+                      Text('Cek dulu sebelum diisi',
+                          style: AppTextStyles.caption),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+
+            // Raw text
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.bgSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.record_voice_over,
+                      size: 18, color: AppColors.textMedium),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text('"${result.rawText}"',
+                        style: AppTextStyles.body.copyWith(
+                          fontStyle: FontStyle.italic,
+                        )),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Parsed fields
+            _buildPreviewRow(
+                '💰 Nominal',
+                result.amount != null
+                    ? VoiceParser.formatAmount(result.amount!)
+                    : '❌ Tidak terdeteksi',
+                result.amount != null),
+            _buildPreviewRow(
+                '🏷️ Kategori',
+                result.category != null
+                    ? '${result.emoji} ${result.category}'
+                    : '❌ Tidak terdeteksi',
+                result.category != null),
+            _buildPreviewRow('🏦 Wallet', result.wallet ?? '💵 Cash (default)',
+                result.wallet != null),
+            _buildPreviewRow(
+                '💸 Tipe',
+                result.isIncome == true
+                    ? '💚 Pemasukan'
+                    : result.isIncome == false
+                        ? '❤️ Pengeluaran'
+                        : '❤️ Pengeluaran (default)',
+                result.isIncome != null),
+
+            const SizedBox(height: 20),
+
+            // Tombol
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      foregroundColor: AppColors.textMedium,
+                      side: BorderSide(color: AppColors.primaryLight),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text('Coba Lagi'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 2,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      _applyVoiceResult(result);
+                      Navigator.pop(ctx);
+                    },
+                    icon: const Icon(Icons.check_circle),
+                    label: const Text('Isi Form'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPreviewRow(String label, String value, bool detected) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(label, style: AppTextStyles.body),
+          ),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: detected
+                    ? AppColors.mint.withOpacity(0.2)
+                    : AppColors.danger.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                value,
+                style: AppTextStyles.bodyBold.copyWith(
+                  color: detected ? AppColors.success : AppColors.danger,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ═══ Apply Hasil Parser ke Form ═══
+  void _applyVoiceResult(VoiceParserResult result) {
+    setState(() {
+      // Nominal
+      if (result.amount != null) {
+        _amountController.text = result.amount!.toInt().toString();
+      }
+
+      // Keterangan
+      _titleController.text = result.cleanedTitle;
+
+      // Tipe
+      if (result.isIncome != null) {
+        _isIncome = result.isIncome!;
+      }
+
+      // Kategori
+      if (result.category != null) {
+        _selectedCategory = result.category;
+        _selectedEmoji = result.emoji;
+      }
+
+      // Wallet
+      if (result.wallet != null) {
+        _selectedWallet = result.wallet;
+      }
+    });
+
+    _showSnackbar('✅ Form terisi otomatis!', AppColors.success);
   }
 
   void _showSnackbar(String msg, Color color) {

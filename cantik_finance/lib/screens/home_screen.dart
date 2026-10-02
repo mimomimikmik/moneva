@@ -7,6 +7,7 @@ import '../widgets/transaction_tile.dart';
 import 'transaction_detail_screen.dart';
 import 'all_transactions_screen.dart';
 import 'pet_screen.dart';
+import 'add_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -154,10 +155,11 @@ class HomeScreen extends StatelessWidget {
   Widget _buildVoiceButton(BuildContext context) {
     return GestureDetector(
       onTap: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('🎤 Fitur voice coming soon!'),
-            backgroundColor: AppColors.primary,
+        // Buka Add Screen dengan auto-start voice
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const AddScreen(autoStartVoice: true),
           ),
         );
       },
