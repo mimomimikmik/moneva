@@ -123,3 +123,124 @@
 git clone https://github.com/mimomimikmik/moneva.git
 cd keuangan-cantik
 ```
+
+### Install Dependencies
+
+```bash
+flutter pub get
+```
+
+### Run Aplikasi
+
+```bash
+# Cek device yang tersedia
+flutter devices
+
+# Run di Android
+flutter run
+
+# Run di Chrome (untuk testing)
+flutter run -d chrome
+```
+
+### Build APK
+
+```bash
+# Debug APK
+flutter build apk --debug
+
+# Release APK (butuh signing)
+flutter build apk --release
+
+# Split per ABI (lebih kecil)
+flutter build apk --split-per-abi
+```
+
+### File APK akan ada di:
+
+```bash
+build/app/outputs/flutter-apk/app-release.apk
+```
+
+### Struktur Project
+
+```bash
+lib/
+├── main.dart                       # Entry point
+├── theme/
+│   └── app_theme.dart             # Colors, TextStyles, Theme
+├── models/
+│   ├── transaction.dart           # Model transaksi
+│   └── achievement.dart           # Model achievement
+├── data/
+│   └── achievements_data.dart     # Daftar achievement
+├── services/
+│   └── database_service.dart      # Hive database service
+├── screens/
+│   ├── home_screen.dart           # Home + group by date
+│   ├── add_screen.dart            # Catat/Edit transaksi
+│   ├── stats_screen.dart          # Chart & statistik
+│   ├── profile_screen.dart        # Profil & menu
+│   ├── all_transactions_screen.dart  # List semua transaksi
+│   ├── search_screen.dart         # Search
+│   ├── filter_screen.dart         # Filter lanjutan
+│   ├── transaction_detail_screen.dart # Bottom sheet detail
+│   ├── pet_screen.dart            # Detail pet
+│   └── achievements_screen.dart   # List achievement
+└── widgets/
+    ├── bottom_nav.dart            # Bottom navigation
+    └── transaction_tile.dart      # Reusable transaction widget
+```
+
+### 🤝 Kontribusi
+
+Kontribusi selalu welcome! Kalau kamu mau bantu:
+
+- Fork repository ini
+- Buat branch fitur baru (git checkout -b fitur/FiturKeren)
+- Commit perubahan (git commit -m 'Tambah FiturKeren')
+- Push ke branch (git push origin fitur/FiturKeren)
+- Buat Pull Request
+
+### 📄 License
+
+Project ini dilisensikan di bawah MIT License — bebas dipakai, dimodifikasi, dan didistribusikan.
+
+```bash
+MIT License
+
+Copyright (c) 2026 HM Production
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+```
+
+## 👨‍💻 Author
+
+HM Production
+
+- 🌸 Dibuat dengan 💜 di Indonesia
+- 📧 Email: momoninoperta@gmail.com
+- 🐙 GitHub: @mimomimikmik
+
+## 🙏 Terima Kasih
+
+Terima kasih untuk:
+
+- Flutter Team — framework luar biasa
+- Hive — database lokal yang ringan
+- fl_chart — chart yang cantik
+- Google Fonts — font gratis yang indah
+
+⭐ Kalau project ini bermanfaat, kasih bintang ya! ⭐
+
+Dibuat dengan 💜 oleh HM Production
