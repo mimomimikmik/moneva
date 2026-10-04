@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import '../theme/app_theme.dart';
+import '../theme/theme_manager.dart';
 import '../services/database_service.dart';
 
 class PetScreen extends StatefulWidget {
@@ -37,62 +38,60 @@ class _PetScreenState extends State<PetScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        title: const Text('🐱 Pet Saya'),
-        backgroundColor: AppColors.bg,
-      ),
-      body: ValueListenableBuilder(
-        valueListenable: DatabaseService.pet.listenable(),
-        builder: (context, box, _) {
-          final level = DatabaseService.getPetLevel();
-          final xp = DatabaseService.getPetXp();
-          final name = DatabaseService.getPetName();
-          final streak = DatabaseService.getStreak();
-          final progress = DatabaseService.getXpProgress();
-          final remaining = DatabaseService.getXpRemaining();
-          final hunger = (DatabaseService.pet.get('hunger') ?? 100) as int;
+    return ValueListenableBuilder(
+      valueListenable: ThemeManager.current,
+      builder: (context, theme, _) {
+        return Scaffold(
+          backgroundColor: theme.bg,
+          appBar: AppBar(
+            title: const Text('🐱 Pet Saya'),
+            backgroundColor: theme.bg,
+            iconTheme: IconThemeData(color: theme.textDark),
+          ),
+          body: ValueListenableBuilder(
+            valueListenable: DatabaseService.pet.listenable(),
+            builder: (context, box, _) {
+              final level = DatabaseService.getPetLevel();
+              final xp = DatabaseService.getPetXp();
+              final name = DatabaseService.getPetName();
+              final streak = DatabaseService.getStreak();
+              final progress = DatabaseService.getXpProgress();
+              final remaining = DatabaseService.getXpRemaining();
+              final hunger = (DatabaseService.pet.get('hunger') ?? 100) as int;
 
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                // ═══ PET ANIMASI ═══
-                _buildPetCard(name, level, streak, hunger),
-                const SizedBox(height: 24),
-
-                // ═══ XP PROGRESS ═══
-                _buildXpCard(xp, level, progress, remaining),
-                const SizedBox(height: 20),
-
-                // ═══ STATISTIK ═══
-                _buildStatsCard(),
-                const SizedBox(height: 20),
-
-                // ═══ AKSI ═══
-                _buildActions(name),
-                const SizedBox(height: 20),
-
-                // ═══ TIPS ═══
-                _buildTips(),
-              ],
-            ),
-          );
-        },
-      ),
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    _buildPetCard(name, level, streak, hunger, theme),
+                    const SizedBox(height: 24),
+                    _buildXpCard(xp, level, progress, remaining, theme),
+                    const SizedBox(height: 20),
+                    _buildStatsCard(theme),
+                    const SizedBox(height: 20),
+                    _buildActions(name, theme),
+                    const SizedBox(height: 20),
+                    _buildTips(theme),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildPetCard(String name, int level, int streak, int hunger) {
+  Widget _buildPetCard(
+      String name, int level, int streak, int hunger, dynamic theme) {
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        gradient: AppColors.pinkGradient,
+        gradient: theme.accentGradient,
         borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: AppColors.accent.withOpacity(0.3),
+            color: theme.accent.withOpacity(0.3),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -100,7 +99,6 @@ class _PetScreenState extends State<PetScreen>
       ),
       child: Column(
         children: [
-          // Pet dengan animasi bounce
           AnimatedBuilder(
             animation: _bounceAnimation,
             builder: (context, child) {
@@ -124,8 +122,6 @@ class _PetScreenState extends State<PetScreen>
             ),
           ),
           const SizedBox(height: 16),
-
-          // Nama & Level
           Text(
             name,
             style: AppTextStyles.heading1.copyWith(
@@ -143,8 +139,6 @@ class _PetScreenState extends State<PetScreen>
             ],
           ),
           const SizedBox(height: 16),
-
-          // Hunger bar
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -210,11 +204,12 @@ class _PetScreenState extends State<PetScreen>
     );
   }
 
-  Widget _buildXpCard(int xp, int level, double progress, int remaining) {
+  Widget _buildXpCard(
+      int xp, int level, double progress, int remaining, dynamic theme) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.bgCard,
+        color: theme.bgCard,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
@@ -227,13 +222,13 @@ class _PetScreenState extends State<PetScreen>
                 children: [
                   const Text('⭐', style: TextStyle(fontSize: 20)),
                   const SizedBox(width: 8),
-                  Text('Level $level', style: AppTextStyles.heading3),
+                  Text('Level $level',
+                      style: AppTextStyles.heading3
+                          .copyWith(color: theme.textDark)),
                 ],
               ),
               Text('$xp XP',
-                  style: AppTextStyles.bodyBold.copyWith(
-                    color: AppColors.primary,
-                  )),
+                  style: AppTextStyles.bodyBold.copyWith(color: theme.primary)),
             ],
           ),
           const SizedBox(height: 12),
@@ -242,20 +237,20 @@ class _PetScreenState extends State<PetScreen>
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 12,
-              backgroundColor: AppColors.bgSoft,
-              valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+              backgroundColor: theme.bgSoft,
+              valueColor: AlwaysStoppedAnimation(theme.primary),
             ),
           ),
           const SizedBox(height: 8),
           Text(
             '💪 $remaining XP lagi untuk naik ke level ${level + 1}',
-            style: AppTextStyles.caption,
+            style: AppTextStyles.caption.copyWith(color: theme.textMedium),
           ),
           const SizedBox(height: 8),
           Text(
             '💡 Dapatkan 10 XP setiap catat transaksi + 5 XP setiap beri makan pet',
             style: AppTextStyles.caption.copyWith(
-              color: AppColors.textLight,
+              color: theme.textLight,
               fontSize: 11,
             ),
           ),
@@ -264,17 +259,18 @@ class _PetScreenState extends State<PetScreen>
     );
   }
 
-  Widget _buildStatsCard() {
+  Widget _buildStatsCard(dynamic theme) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.bgCard,
+        color: theme.bgCard,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('📊 Statistik Pet', style: AppTextStyles.heading3),
+          Text('📊 Statistik Pet',
+              style: AppTextStyles.heading3.copyWith(color: theme.textDark)),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -283,18 +279,21 @@ class _PetScreenState extends State<PetScreen>
                 '📝',
                 '${DatabaseService.getAllTransactions().length}',
                 'Transaksi',
+                theme,
               )),
               Expanded(
                   child: _buildStatItem(
                 '🔥',
                 '${DatabaseService.getStreak()}',
                 'Streak',
+                theme,
               )),
               Expanded(
                   child: _buildStatItem(
                 '⭐',
                 '${DatabaseService.getPetXp()}',
                 'Total XP',
+                theme,
               )),
             ],
           ),
@@ -303,19 +302,22 @@ class _PetScreenState extends State<PetScreen>
     );
   }
 
-  Widget _buildStatItem(String emoji, String value, String label) {
+  Widget _buildStatItem(
+      String emoji, String value, String label, dynamic theme) {
     return Column(
       children: [
         Text(emoji, style: const TextStyle(fontSize: 28)),
         const SizedBox(height: 6),
-        Text(value, style: AppTextStyles.heading3),
+        Text(value,
+            style: AppTextStyles.heading3.copyWith(color: theme.textDark)),
         const SizedBox(height: 2),
-        Text(label, style: AppTextStyles.caption),
+        Text(label,
+            style: AppTextStyles.caption.copyWith(color: theme.textLight)),
       ],
     );
   }
 
-  Widget _buildActions(String name) {
+  Widget _buildActions(String name, dynamic theme) {
     return Row(
       children: [
         Expanded(
@@ -328,7 +330,7 @@ class _PetScreenState extends State<PetScreen>
             label: Text(_isFeeding ? 'Memberi makan...' : 'Beri Makan'),
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 16),
-              backgroundColor: AppColors.accent,
+              backgroundColor: theme.accent,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -344,8 +346,8 @@ class _PetScreenState extends State<PetScreen>
             label: const Text('Ganti Nama'),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 16),
-              foregroundColor: AppColors.primaryDark,
-              side: BorderSide(color: AppColors.primary, width: 1.5),
+              foregroundColor: theme.primaryDark,
+              side: BorderSide(color: theme.primary, width: 1.5),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -356,11 +358,11 @@ class _PetScreenState extends State<PetScreen>
     );
   }
 
-  Widget _buildTips() {
+  Widget _buildTips(dynamic theme) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.primaryLight.withOpacity(0.5),
+        color: theme.primaryLight.withOpacity(0.5),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -372,11 +374,14 @@ class _PetScreenState extends State<PetScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Tips Pet', style: AppTextStyles.bodyBold),
+                Text('Tips Pet',
+                    style:
+                        AppTextStyles.bodyBold.copyWith(color: theme.textDark)),
                 const SizedBox(height: 4),
                 Text(
                   'Catat transaksi setiap hari biar pet kamu makin besar & dapat achievement!',
-                  style: AppTextStyles.caption,
+                  style:
+                      AppTextStyles.caption.copyWith(color: theme.textMedium),
                 ),
               ],
             ),
@@ -401,17 +406,19 @@ class _PetScreenState extends State<PetScreen>
     setState(() => _isFeeding = false);
 
     if (mounted) {
+      final theme = ThemeManager.theme;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('🍖 Nyam nyam! Pet kamu kenyang & dapat 5 XP'),
-          backgroundColor: AppColors.success,
-          duration: Duration(seconds: 2),
+        SnackBar(
+          content: const Text('🍖 Nyam nyam! Pet kamu kenyang & dapat 5 XP'),
+          backgroundColor: theme.success,
+          duration: const Duration(seconds: 2),
         ),
       );
     }
   }
 
   Future<void> _editPetName(String currentName) async {
+    final theme = ThemeManager.theme;
     final controller = TextEditingController(text: currentName);
     final result = await showDialog<String>(
       context: context,
@@ -423,7 +430,7 @@ class _PetScreenState extends State<PetScreen>
           decoration: InputDecoration(
             hintText: 'Misal: Mochi, Cimol, Coki',
             filled: true,
-            fillColor: AppColors.bgSoft,
+            fillColor: theme.bgSoft,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide.none,
@@ -441,7 +448,7 @@ class _PetScreenState extends State<PetScreen>
               final name = controller.text.trim();
               if (name.isNotEmpty) Navigator.pop(ctx, name);
             },
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            style: ElevatedButton.styleFrom(backgroundColor: theme.primary),
             child: const Text('Simpan'),
           ),
         ],
@@ -454,7 +461,7 @@ class _PetScreenState extends State<PetScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('✅ Nama pet diganti jadi "$result"'),
-            backgroundColor: AppColors.success,
+            backgroundColor: theme.success,
           ),
         );
       }

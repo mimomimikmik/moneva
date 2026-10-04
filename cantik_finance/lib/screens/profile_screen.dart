@@ -1,122 +1,217 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import '../theme/theme_manager.dart';
+import '../services/database_service.dart';
 import 'pet_screen.dart';
 import 'achievements_screen.dart';
-import '../services/database_service.dart';
+import 'settings_screen.dart';
+import 'about_screen.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
   @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        title: const Text('👤 Profil'),
-        backgroundColor: AppColors.bg,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            // Avatar
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: AppColors.primaryGradient,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withOpacity(0.3),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
+    return ValueListenableBuilder(
+      valueListenable: ThemeManager.current,
+      builder: (context, theme, _) {
+        return Scaffold(
+          backgroundColor: theme.bg,
+          appBar: AppBar(
+            title: const Text('👤 Profil'),
+            backgroundColor: theme.bg,
+            iconTheme: IconThemeData(color: theme.textDark),
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                // Avatar
+                Container(
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    gradient: theme.primaryGradient,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: theme.primary.withOpacity(0.3),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              child: const Text('🌸', style: TextStyle(fontSize: 48)),
-            ),
-            const SizedBox(height: 16),
-            Text('Cantik', style: AppTextStyles.heading2),
-            Text('cantik@email.com', style: AppTextStyles.body),
-            const SizedBox(height: 32),
+                  child: const Text('🌸', style: TextStyle(fontSize: 48)),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  DatabaseService.settings
+                      .get('user_name', defaultValue: 'Cantik') as String,
+                  style: AppTextStyles.heading2.copyWith(color: theme.textDark),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'cantik@email.com',
+                  style: AppTextStyles.body.copyWith(color: theme.textMedium),
+                ),
+                const SizedBox(height: 24),
 
-            // Stats
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppColors.bgCard,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Row(
-                children: [
-                  Expanded(child: _statItem('28', 'Transaksi')),
-                  Container(width: 1, height: 40, color: AppColors.bgSoft),
-                  Expanded(child: _statItem('5', 'Hari Streak')),
-                  Container(width: 1, height: 40, color: AppColors.bgSoft),
-                  Expanded(child: _statItem('Lvl 5', 'Level')),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
+                // Stats
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: theme.bgCard,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                          child: _statItem(
+                              '${DatabaseService.getAllTransactions().length}',
+                              'Transaksi',
+                              theme)),
+                      Container(width: 1, height: 40, color: theme.bgSoft),
+                      Expanded(
+                          child: _statItem('${DatabaseService.getStreak()}',
+                              'Hari Streak', theme)),
+                      Container(width: 1, height: 40, color: theme.bgSoft),
+                      Expanded(
+                          child: _statItem(
+                              'Lvl ${DatabaseService.getPetLevel()}',
+                              'Level',
+                              theme)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
 
-            // Menu
-            _buildMenuItem(
-              '🐱',
-              'Pet Saya',
-              '${DatabaseService.getPetName()} • Level ${DatabaseService.getPetLevel()}',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const PetScreen()),
-              ),
-            ),
-            _buildMenuItem(
-              '🏆',
-              'Pencapaian',
-              '${DatabaseService.getUnlockedAchievements().length} badge terkumpul',
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AchievementsScreen()),
-              ),
-            ),
-            _buildMenuItem('🎯', 'Target & Budget', '3 target aktif'),
-            _buildMenuItem('🔒', 'Keamanan', 'PIN aktif'),
-            _buildMenuItem('💾', 'Backup & Restore', 'Terakhir: 2 hari lalu'),
-            _buildMenuItem('⚙️', 'Pengaturan', 'Tema, bahasa, dll'),
-            _buildMenuItem('❓', 'Bantuan', 'FAQ & kontak'),
+                // Menu
+                _buildMenuItem(
+                  context,
+                  '🐱',
+                  'Pet Saya',
+                  '${DatabaseService.getPetName()} • Level ${DatabaseService.getPetLevel()}',
+                  theme,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const PetScreen()),
+                    );
+                    setState(() {});
+                  },
+                ),
+                _buildMenuItem(
+                  context,
+                  '🏆',
+                  'Pencapaian',
+                  '${DatabaseService.getUnlockedAchievements().length} badge terkumpul',
+                  theme,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const AchievementsScreen()),
+                    );
+                    setState(() {});
+                  },
+                ),
+                _buildMenuItem(
+                  context,
+                  '🎯',
+                  'Target & Budget',
+                  'Kelola target tabungan',
+                  theme,
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content:
+                            const Text('🎯 Fitur Target & Budget coming soon!'),
+                        backgroundColor: theme.primary,
+                      ),
+                    );
+                  },
+                ),
+                _buildMenuItem(
+                  context,
+                  '⚙️',
+                  'Pengaturan',
+                  'Tema, bahasa, budget',
+                  theme,
+                  onTap: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                    );
+                    setState(() {});
+                  },
+                ),
+                _buildMenuItem(
+                  context,
+                  'ℹ️',
+                  'Tentang Aplikasi',
+                  'Versi, developer, kontak',
+                  theme,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AboutScreen()),
+                    );
+                  },
+                ),
 
-            const SizedBox(height: 32),
-            Text(
-              'Dibuat dengan 💜 oleh HM Production',
-              style: AppTextStyles.caption,
-              textAlign: TextAlign.center,
+                const SizedBox(height: 32),
+
+                // Footer
+                Text(
+                  'Dibuat dengan 💜 oleh HM Production',
+                  style: AppTextStyles.caption.copyWith(color: theme.textLight),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text('v1.0.0',
+                    style: AppTextStyles.caption.copyWith(
+                      color: theme.textLight,
+                      fontSize: 11,
+                    )),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text('v1.0.0', style: AppTextStyles.caption),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
-  Widget _statItem(String value, String label) {
+  Widget _statItem(String value, String label, dynamic theme) {
     return Column(
       children: [
-        Text(value, style: AppTextStyles.heading3),
+        Text(value,
+            style: AppTextStyles.heading3.copyWith(color: theme.textDark)),
         const SizedBox(height: 4),
-        Text(label, style: AppTextStyles.caption),
+        Text(label,
+            style: AppTextStyles.caption.copyWith(color: theme.textLight)),
       ],
     );
   }
 
-  Widget _buildMenuItem(String emoji, String title, String subtitle,
-      {VoidCallback? onTap}) {
+  Widget _buildMenuItem(
+    BuildContext context,
+    String emoji,
+    String title,
+    String subtitle,
+    dynamic theme, {
+    VoidCallback? onTap,
+  }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.bgCard,
+          color: theme.bgCard,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
@@ -125,7 +220,7 @@ class ProfileScreen extends StatelessWidget {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: AppColors.bgSoft,
+                color: theme.bgSoft,
                 borderRadius: BorderRadius.circular(14),
               ),
               alignment: Alignment.center,
@@ -136,14 +231,17 @@ class ProfileScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: AppTextStyles.bodyBold),
+                  Text(title,
+                      style: AppTextStyles.bodyBold
+                          .copyWith(color: theme.textDark)),
                   const SizedBox(height: 2),
-                  Text(subtitle, style: AppTextStyles.caption),
+                  Text(subtitle,
+                      style: AppTextStyles.caption
+                          .copyWith(color: theme.textLight)),
                 ],
               ),
             ),
-            const Icon(Icons.arrow_forward_ios,
-                color: AppColors.textLight, size: 14),
+            Icon(Icons.arrow_forward_ios, color: theme.textLight, size: 14),
           ],
         ),
       ),

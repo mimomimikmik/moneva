@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
+import '../theme/theme_manager.dart';
 import '../services/database_service.dart';
 import '../widgets/transaction_tile.dart';
 import 'transaction_detail_screen.dart';
@@ -36,94 +36,105 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        title: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: AppColors.bgCard,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: TextField(
-            controller: _searchController,
-            autofocus: true,
-            decoration: InputDecoration(
-              border: InputBorder.none,
-              hintText: 'Cari transaksi...',
-              hintStyle: AppTextStyles.body,
-              icon: const Icon(Icons.search, color: AppColors.primary),
-              suffixIcon: _query.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear, size: 20),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _query = '');
-                      },
-                    )
-                  : null,
+    return ValueListenableBuilder(
+      valueListenable: ThemeManager.current,
+      builder: (context, theme, _) {
+        return Scaffold(
+          backgroundColor: theme.bg,
+          appBar: AppBar(
+            backgroundColor: theme.bg,
+            iconTheme: IconThemeData(color: theme.textDark),
+            title: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: theme.bgCard,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: TextField(
+                controller: _searchController,
+                autofocus: true,
+                style: TextStyle(color: theme.textDark),
+                decoration: InputDecoration(
+                  border: InputBorder.none,
+                  hintText: 'Cari transaksi...',
+                  hintStyle: TextStyle(color: theme.textLight),
+                  icon: Icon(Icons.search, color: theme.primary),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          icon: Icon(Icons.clear,
+                              size: 20, color: theme.textLight),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                        )
+                      : null,
+                ),
+                onChanged: (value) {
+                  setState(() => _query = value.trim());
+                },
+              ),
             ),
-            style: AppTextStyles.body,
-            onChanged: (value) {
-              setState(() => _query = value.trim());
+          ),
+          body: ValueListenableBuilder(
+            valueListenable: DatabaseService.transactions.listenable(),
+            builder: (context, box, _) {
+              if (_query.isEmpty) {
+                return _buildQuickKeywords(theme);
+              }
+
+              final results = DatabaseService.filterAdvanced(search: _query);
+
+              if (results.isEmpty) {
+                return _buildNoResults(theme);
+              }
+
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+                    child: Row(
+                      children: [
+                        Text(
+                          '${results.length} hasil untuk "$_query"',
+                          style: AppTextStyles.caption.copyWith(
+                            color: theme.primaryDark,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                      itemCount: results.length,
+                      itemBuilder: (context, index) {
+                        final t = results[index];
+                        return TransactionTile(
+                          transaction: t,
+                          onTap: () => TransactionDetailSheet.show(context, t),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
             },
           ),
-        ),
-      ),
-      body: ValueListenableBuilder(
-        valueListenable: DatabaseService.transactions.listenable(),
-        builder: (context, box, _) {
-          if (_query.isEmpty) {
-            return _buildQuickKeywords();
-          }
-
-          final results = DatabaseService.filterAdvanced(search: _query);
-
-          if (results.isEmpty) {
-            return _buildNoResults();
-          }
-
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                child: Row(
-                  children: [
-                    Text(
-                      '${results.length} hasil untuk "$_query"',
-                      style: AppTextStyles.caption.copyWith(
-                        color: AppColors.primaryDark,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                  itemCount: results.length,
-                  itemBuilder: (context, index) {
-                    final t = results[index];
-                    return _buildResultTile(t, _query);
-                  },
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildQuickKeywords() {
+  Widget _buildQuickKeywords(dynamic theme) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('🔥 Kata kunci populer', style: AppTextStyles.bodyBold),
+          Text('🔥 Kata kunci populer',
+              style: AppTextStyles.bodyBold.copyWith(color: theme.textDark)),
           const SizedBox(height: 12),
           Wrap(
             spacing: 10,
@@ -138,18 +149,18 @@ class _SearchScreenState extends State<SearchScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: AppColors.bgCard,
+                    color: theme.bgCard,
                     borderRadius: BorderRadius.circular(20),
-                    border:
-                        Border.all(color: AppColors.primaryLight, width: 1.5),
+                    border: Border.all(color: theme.primaryLight, width: 1.5),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.search,
-                          size: 14, color: AppColors.primary),
+                      Icon(Icons.search, size: 14, color: theme.primary),
                       const SizedBox(width: 6),
-                      Text(keyword, style: AppTextStyles.body),
+                      Text(keyword,
+                          style: AppTextStyles.body
+                              .copyWith(color: theme.textDark)),
                     ],
                   ),
                 ),
@@ -160,14 +171,16 @@ class _SearchScreenState extends State<SearchScreen> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: AppColors.bgCard,
+              color: theme.bgCard,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Column(
               children: [
                 const Text('💡', style: TextStyle(fontSize: 40)),
                 const SizedBox(height: 8),
-                Text('Tips Pencarian', style: AppTextStyles.bodyBold),
+                Text('Tips Pencarian',
+                    style:
+                        AppTextStyles.bodyBold.copyWith(color: theme.textDark)),
                 const SizedBox(height: 8),
                 Text(
                   'Cari berdasarkan:\n'
@@ -175,7 +188,8 @@ class _SearchScreenState extends State<SearchScreen> {
                   '• Kategori (mis. "makanan")\n'
                   '• Wallet (mis. "BCA")\n'
                   '• Atau kombinasi',
-                  style: AppTextStyles.caption,
+                  style:
+                      AppTextStyles.caption.copyWith(color: theme.textMedium),
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -186,7 +200,7 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _buildNoResults() {
+  Widget _buildNoResults(dynamic theme) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(40),
@@ -195,25 +209,20 @@ class _SearchScreenState extends State<SearchScreen> {
           children: [
             const Text('🔍', style: TextStyle(fontSize: 80)),
             const SizedBox(height: 16),
-            Text('Tidak ada hasil', style: AppTextStyles.heading3),
+            Text('Tidak ada hasil',
+                style: AppTextStyles.heading3.copyWith(color: theme.textDark)),
             const SizedBox(height: 8),
-            Text('untuk "$_query"', style: AppTextStyles.body),
+            Text('untuk "$_query"',
+                style: AppTextStyles.body.copyWith(color: theme.textMedium)),
             const SizedBox(height: 20),
             Text(
               'Coba kata kunci lain atau\nperiksa ejaanmu',
-              style: AppTextStyles.caption,
+              style: AppTextStyles.caption.copyWith(color: theme.textLight),
               textAlign: TextAlign.center,
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildResultTile(Map<String, dynamic> t, String query) {
-    return TransactionTile(
-      transaction: t,
-      onTap: () => TransactionDetailSheet.show(context, t),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../theme/app_theme.dart';
+import '../theme/theme_manager.dart';
 import '../services/database_service.dart';
 
 class StatsScreen extends StatelessWidget {
@@ -10,176 +11,193 @@ class StatsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        title: const Text('📊 Statistik'),
-        backgroundColor: AppColors.bg,
-      ),
-      body: ValueListenableBuilder(
-        valueListenable: DatabaseService.transactions.listenable(),
-        builder: (context, box, _) {
-          final totalIncome = DatabaseService.getTotalIncome();
-          final totalExpense = DatabaseService.getTotalExpense();
-          final byCategory = DatabaseService.getExpenseByCategory();
-          final allTx = DatabaseService.getAllTransactions();
-          final last7Days = DatabaseService.getLast7DaysExpense();
+    return ValueListenableBuilder(
+      valueListenable: ThemeManager.current,
+      builder: (context, theme, _) {
+        return Scaffold(
+          backgroundColor: theme.bg,
+          appBar: AppBar(
+            title: const Text('📊 Statistik'),
+            backgroundColor: theme.bg,
+            iconTheme: IconThemeData(color: theme.textDark),
+          ),
+          body: ValueListenableBuilder(
+            valueListenable: DatabaseService.transactions.listenable(),
+            builder: (context, box, _) {
+              final totalIncome = DatabaseService.getTotalIncome();
+              final totalExpense = DatabaseService.getTotalExpense();
+              final byCategory = DatabaseService.getExpenseByCategory();
+              final allTx = DatabaseService.getAllTransactions();
+              final last7Days = DatabaseService.getLast7DaysExpense();
 
-          final sortedCats = byCategory.entries.toList()
-            ..sort((a, b) => b.value.compareTo(a.value));
+              final sortedCats = byCategory.entries.toList()
+                ..sort((a, b) => b.value.compareTo(a.value));
 
-          final formatter = NumberFormat.currency(
-            locale: 'id_ID',
-            symbol: 'Rp ',
-            decimalDigits: 0,
-          );
+              final formatter = NumberFormat.currency(
+                locale: 'id_ID',
+                symbol: 'Rp ',
+                decimalDigits: 0,
+              );
 
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ═══ SUMMARY ═══
-                Row(
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                        child: _buildSummaryCard(
-                      '💚 Pemasukan',
-                      formatter.format(totalIncome),
-                      AppColors.mint,
-                    )),
-                    const SizedBox(width: 12),
-                    Expanded(
-                        child: _buildSummaryCard(
-                      '❤️ Pengeluaran',
-                      formatter.format(totalExpense),
-                      AppColors.coral,
-                    )),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildSummaryCard(
+                            '💚 Pemasukan',
+                            formatter.format(totalIncome),
+                            const Color(0xFFA8E6CF),
+                            theme,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _buildSummaryCard(
+                            '❤️ Pengeluaran',
+                            formatter.format(totalExpense),
+                            const Color(0xFFFF8B94),
+                            theme,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Saldo
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        gradient: theme.primaryGradient,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Row(
+                        children: [
+                          const Text('💰', style: TextStyle(fontSize: 36)),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Saldo Bersih',
+                                    style: AppTextStyles.body.copyWith(
+                                      color: Colors.white.withOpacity(0.9),
+                                    )),
+                                const SizedBox(height: 4),
+                                Text(
+                                  formatter.format(totalIncome - totalExpense),
+                                  style: AppTextStyles.heading3.copyWith(
+                                    color: Colors.white,
+                                    fontSize: 22,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text('${allTx.length} tx',
+                              style: AppTextStyles.caption.copyWith(
+                                color: Colors.white.withOpacity(0.8),
+                              )),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Pie chart
+                    if (byCategory.isNotEmpty) ...[
+                      _buildChartCard(
+                        '🍩 Pengeluaran per Kategori',
+                        _buildPieChart(
+                            byCategory, totalExpense, formatter, theme),
+                        theme,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // Line chart
+                    if (last7Days.isNotEmpty) ...[
+                      _buildChartCard(
+                        '📈 Tren 7 Hari Terakhir',
+                        _buildLineChart(last7Days, theme),
+                        theme,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // Bar chart
+                    if (sortedCats.isNotEmpty) ...[
+                      _buildChartCard(
+                        '📊 Top 5 Kategori',
+                        _buildBarChart(sortedCats.take(5).toList(), theme),
+                        theme,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // Rincian
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: theme.bgCard,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('🏷️ Rincian Kategori',
+                              style: AppTextStyles.heading3
+                                  .copyWith(color: theme.textDark)),
+                          const SizedBox(height: 16),
+                          if (sortedCats.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 20),
+                              child: Center(
+                                child: Text('Belum ada transaksi pengeluaran',
+                                    style: AppTextStyles.caption
+                                        .copyWith(color: theme.textLight)),
+                              ),
+                            )
+                          else
+                            ...sortedCats.map((entry) {
+                              final percent = totalExpense > 0
+                                  ? entry.value / totalExpense
+                                  : 0.0;
+                              return _buildCategoryRow(
+                                _emojiForCategory(entry.key),
+                                entry.key,
+                                formatter.format(entry.value),
+                                percent,
+                                theme,
+                              );
+                            }),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 16),
-
-                // ═══ SALDO ═══
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    gradient: AppColors.primaryGradient,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: Row(
-                    children: [
-                      const Text('💰', style: TextStyle(fontSize: 36)),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Saldo Bersih',
-                                style: AppTextStyles.body.copyWith(
-                                  color: Colors.white.withOpacity(0.9),
-                                )),
-                            const SizedBox(height: 4),
-                            Text(
-                              formatter.format(totalIncome - totalExpense),
-                              style: AppTextStyles.heading3.copyWith(
-                                color: Colors.white,
-                                fontSize: 22,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text('${allTx.length} tx',
-                          style: AppTextStyles.caption.copyWith(
-                            color: Colors.white.withOpacity(0.8),
-                          )),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // ═══ PIE CHART ═══
-                if (byCategory.isNotEmpty) ...[
-                  _buildChartCard(
-                    '🍩 Pengeluaran per Kategori',
-                    _buildPieChart(byCategory, totalExpense, formatter),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                // ═══ LINE CHART (7 hari) ═══
-                if (last7Days.isNotEmpty) ...[
-                  _buildChartCard(
-                    '📈 Tren 7 Hari Terakhir',
-                    _buildLineChart(last7Days),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                // ═══ BAR CHART KATEGORI ═══
-                if (sortedCats.isNotEmpty) ...[
-                  _buildChartCard(
-                    '📊 Top 5 Kategori',
-                    _buildBarChart(sortedCats.take(5).toList()),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                // ═══ RINCIAN KATEGORI ═══
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgCard,
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('🏷️ Rincian Kategori',
-                          style: AppTextStyles.heading3),
-                      const SizedBox(height: 16),
-                      if (sortedCats.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 20),
-                          child: Center(
-                            child: Text('Belum ada transaksi pengeluaran',
-                                style: AppTextStyles.caption),
-                          ),
-                        )
-                      else
-                        ...sortedCats.map((entry) {
-                          final percent = totalExpense > 0
-                              ? entry.value / totalExpense
-                              : 0.0;
-                          return _buildCategoryRow(
-                            _emojiForCategory(entry.key),
-                            entry.key,
-                            formatter.format(entry.value),
-                            percent,
-                          );
-                        }),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildChartCard(String title, Widget chart) {
+  Widget _buildChartCard(String title, Widget chart, dynamic theme) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.bgCard,
+        color: theme.bgCard,
         borderRadius: BorderRadius.circular(24),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: AppTextStyles.heading3),
+          Text(title,
+              style: AppTextStyles.heading3.copyWith(color: theme.textDark)),
           const SizedBox(height: 20),
           chart,
         ],
@@ -187,14 +205,12 @@ class StatsScreen extends StatelessWidget {
     );
   }
 
-  // ═══ PIE CHART ═══
-  Widget _buildPieChart(
-      Map<String, double> byCategory, double total, NumberFormat formatter) {
+  Widget _buildPieChart(Map<String, double> byCategory, double total,
+      NumberFormat formatter, dynamic theme) {
     final entries = byCategory.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final top5 = entries.take(5).toList();
 
-    // Kalau ada lebih dari 5, gabung sisanya
     if (entries.length > 5) {
       final others = entries.skip(5).fold(0.0, (sum, e) => sum + e.value);
       top5.add(MapEntry('Lainnya', others));
@@ -226,7 +242,6 @@ class StatsScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        // Legend
         Wrap(
           spacing: 12,
           runSpacing: 8,
@@ -245,7 +260,8 @@ class StatsScreen extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   '${entry.key} (${formatter.format(entry.value)})',
-                  style: AppTextStyles.caption,
+                  style:
+                      AppTextStyles.caption.copyWith(color: theme.textMedium),
                 ),
               ],
             );
@@ -255,8 +271,7 @@ class StatsScreen extends StatelessWidget {
     );
   }
 
-  // ═══ LINE CHART ═══
-  Widget _buildLineChart(List<Map<String, dynamic>> data) {
+  Widget _buildLineChart(List<Map<String, dynamic>> data, dynamic theme) {
     final maxY =
         data.fold(0.0, (max, d) => d['amount'] > max ? d['amount'] : max);
 
@@ -269,7 +284,7 @@ class StatsScreen extends StatelessWidget {
             drawVerticalLine: false,
             horizontalInterval: maxY > 0 ? maxY / 4 : 100000,
             getDrawingHorizontalLine: (value) => FlLine(
-              color: AppColors.primaryLight,
+              color: theme.primaryLight,
               strokeWidth: 1,
               dashArray: [3, 3],
             ),
@@ -293,7 +308,10 @@ class StatsScreen extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
                       data[index]['label'],
-                      style: AppTextStyles.caption.copyWith(fontSize: 10),
+                      style: AppTextStyles.caption.copyWith(
+                        color: theme.textLight,
+                        fontSize: 10,
+                      ),
                     ),
                   );
                 },
@@ -307,14 +325,23 @@ class StatsScreen extends StatelessWidget {
                   if (value == 0) return const SizedBox.shrink();
                   if (value >= 1000000) {
                     return Text('${(value / 1000000).toStringAsFixed(1)}M',
-                        style: AppTextStyles.caption.copyWith(fontSize: 10));
+                        style: AppTextStyles.caption.copyWith(
+                          color: theme.textLight,
+                          fontSize: 10,
+                        ));
                   }
                   if (value >= 1000) {
                     return Text('${(value / 1000).toStringAsFixed(0)}k',
-                        style: AppTextStyles.caption.copyWith(fontSize: 10));
+                        style: AppTextStyles.caption.copyWith(
+                          color: theme.textLight,
+                          fontSize: 10,
+                        ));
                   }
                   return Text(value.toStringAsFixed(0),
-                      style: AppTextStyles.caption.copyWith(fontSize: 10));
+                      style: AppTextStyles.caption.copyWith(
+                        color: theme.textLight,
+                        fontSize: 10,
+                      ));
                 },
               ),
             ),
@@ -326,7 +353,7 @@ class StatsScreen extends StatelessWidget {
                 return FlSpot(e.key.toDouble(), e.value['amount']);
               }).toList(),
               isCurved: true,
-              color: AppColors.primary,
+              color: theme.primary,
               barWidth: 3,
               isStrokeCapRound: true,
               dotData: FlDotData(
@@ -336,12 +363,12 @@ class StatsScreen extends StatelessWidget {
                   radius: 4,
                   color: Colors.white,
                   strokeWidth: 2,
-                  strokeColor: AppColors.primary,
+                  strokeColor: theme.primary,
                 ),
               ),
               belowBarData: BarAreaData(
                 show: true,
-                color: AppColors.primary.withOpacity(0.15),
+                color: theme.primary.withOpacity(0.15),
               ),
             ),
           ],
@@ -350,8 +377,7 @@ class StatsScreen extends StatelessWidget {
     );
   }
 
-  // ═══ BAR CHART ═══
-  Widget _buildBarChart(List<MapEntry<String, double>> data) {
+  Widget _buildBarChart(List<MapEntry<String, double>> data, dynamic theme) {
     final maxY = data.fold(0.0, (max, d) => d.value > max ? d.value : max);
 
     return SizedBox(
@@ -370,7 +396,7 @@ class StatsScreen extends StatelessWidget {
                     symbol: 'Rp ',
                     decimalDigits: 0,
                   ).format(entry.value)}',
-                  TextStyle(
+                  const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
@@ -425,7 +451,8 @@ class StatsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildSummaryCard(String label, String value, Color color) {
+  Widget _buildSummaryCard(
+      String label, String value, Color color, dynamic theme) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -435,16 +462,21 @@ class StatsScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: AppTextStyles.caption),
+          Text(label,
+              style: AppTextStyles.caption.copyWith(color: theme.textLight)),
           const SizedBox(height: 8),
-          Text(value, style: AppTextStyles.moneySmall.copyWith(fontSize: 14)),
+          Text(value,
+              style: AppTextStyles.moneySmall.copyWith(
+                color: theme.textDark,
+                fontSize: 14,
+              )),
         ],
       ),
     );
   }
 
   Widget _buildCategoryRow(
-      String emoji, String name, String amount, double percent) {
+      String emoji, String name, String amount, double percent, dynamic theme) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Row(
@@ -453,7 +485,7 @@ class StatsScreen extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: AppColors.bgSoft,
+              color: theme.bgSoft,
               borderRadius: BorderRadius.circular(12),
             ),
             alignment: Alignment.center,
@@ -467,8 +499,12 @@ class StatsScreen extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(name, style: AppTextStyles.bodyBold),
-                    Text(amount, style: AppTextStyles.bodyBold),
+                    Text(name,
+                        style: AppTextStyles.bodyBold
+                            .copyWith(color: theme.textDark)),
+                    Text(amount,
+                        style: AppTextStyles.bodyBold
+                            .copyWith(color: theme.textDark)),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -477,7 +513,7 @@ class StatsScreen extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: percent,
                     minHeight: 6,
-                    backgroundColor: AppColors.bgSoft,
+                    backgroundColor: theme.bgSoft,
                     valueColor: AlwaysStoppedAnimation(
                       _colorForCategory(name),
                     ),

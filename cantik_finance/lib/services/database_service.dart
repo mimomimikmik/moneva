@@ -477,4 +477,62 @@ class DatabaseService {
     const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
     return days[date.weekday - 1];
   }
+
+  // ═══════════════════════════════════════════════════════════
+  // 🎓 ONBOARDING
+  // ═══════════════════════════════════════════════════════════
+
+  /// Cek apakah user sudah selesai onboarding
+  static bool isOnboardingDone() {
+    return settings.get('onboarding_done', defaultValue: false) as bool;
+  }
+
+  /// Tandai onboarding selesai
+  static Future<void> setOnboardingDone() async {
+    await settings.put('onboarding_done', true);
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // 🎨 PREFERENSI TEMA
+  // ═══════════════════════════════════════════════════════════
+
+  /// Ambil tema aktif
+  static String getThemeId() {
+    return settings.get('theme_id', defaultValue: 'lavender_dream') as String;
+  }
+
+  /// Set tema
+  static Future<void> setThemeId(String id) async {
+    await settings.put('theme_id', id);
+  }
+
+  /// Ambil bahasa aktif
+  static String getLanguage() {
+    return settings.get('language', defaultValue: 'id') as String;
+  }
+
+  /// Set bahasa
+  static Future<void> setLanguage(String lang) async {
+    await settings.put('language', lang);
+  }
+
+  /// Ambil format angka (Rp / $)
+  static String getCurrency() {
+    return settings.get('currency', defaultValue: 'Rp') as String;
+  }
+
+  /// Set currency
+  static Future<void> setCurrency(String curr) async {
+    await settings.put('currency', curr);
+  }
+
+  /// Ambil font aktif
+  static String getFont() {
+    return settings.get('font', defaultValue: 'quicksand') as String;
+  }
+
+  /// Set font
+  static Future<void> setFont(String font) async {
+    await settings.put('font', font);
+  }
 }
