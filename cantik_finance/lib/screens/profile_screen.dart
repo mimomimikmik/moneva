@@ -6,6 +6,7 @@ import 'pet_screen.dart';
 import 'achievements_screen.dart';
 import 'settings_screen.dart';
 import 'about_screen.dart';
+import 'theme_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -138,13 +139,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 _buildMenuItem(
                   context,
                   '⚙️',
-                  'Pengaturan',
-                  'Tema, bahasa, budget',
+                  'Pengaturan Tema',
+                  'Terang, gelap, atau ikuti sistem',
                   theme,
                   onTap: () async {
                     await Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                      MaterialPageRoute(builder: (_) => const ThemeScreen()),
                     );
                     setState(() {});
                   },

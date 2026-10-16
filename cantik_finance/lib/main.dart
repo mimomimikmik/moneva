@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart'; // ⬅️ BARU
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'theme/app_theme.dart';
 import 'services/database_service.dart';
+import 'services/theme_service.dart';
 import 'screens/home_screen.dart';
 import 'screens/add_screen.dart';
 import 'screens/stats_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/layout_screen.dart';
 import 'widgets/bottom_nav.dart';
 
 Future<void> main() async {
@@ -21,26 +24,29 @@ class KeuanganCantikApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Keuangan Cantik',
-      debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
-
-      // ═══════════════════════════════════════════════════════
-      // 🌐 LOCALIZATION — WAJIB untuk showDatePicker Indonesia
-      // ═══════════════════════════════════════════════════════
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate, // ⬅️ BARU
-        GlobalWidgetsLocalizations.delegate, // ⬅️ BARU
-        GlobalCupertinoLocalizations.delegate, // ⬅️ BARU
-      ],
-      supportedLocales: const [
-        Locale('id', 'ID'), // ⬅️ BARU
-        Locale('en', 'US'), // ⬅️ BARU
-      ],
-      locale: const Locale('id', 'ID'), // ⬅️ BARU (default Indonesia)
-
-      home: const MainNavigation(),
+    return ValueListenableBuilder(
+      valueListenable: DatabaseService.settings.listenable(),
+      builder: (context, _, __) {
+        final themeMode = ThemeService.getCurrentTheme().themeMode;
+        return MaterialApp(
+          title: 'Keuangan Cantik',
+          debugShowCheckedModeBanner: false,
+          theme: buildAppTheme(),
+          darkTheme: buildAppDarkTheme(),
+          themeMode: themeMode,
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [
+            Locale('id', 'ID'),
+            Locale('en', 'US'),
+          ],
+          locale: const Locale('id', 'ID'),
+          home: const MainNavigation(),
+        );
+      },
     );
   }
 }
@@ -74,16 +80,19 @@ class _MainNavigationState extends State<MainNavigation> {
         },
       ),
       StatsScreen(key: ValueKey('stats_$_refreshKey')),
+      LayoutScreen(key: ValueKey('layout_$_refreshKey')),
       ProfileScreen(key: ValueKey('profile_$_refreshKey')),
     ];
 
+    final safeIndex = _currentIndex.clamp(0, screens.length - 1);
+
     return Scaffold(
       body: IndexedStack(
-        index: _currentIndex,
+        index: safeIndex,
         children: screens,
       ),
       bottomNavigationBar: BottomNav(
-        currentIndex: _currentIndex,
+        currentIndex: safeIndex,
         onTap: (index) => setState(() => _currentIndex = index),
       ),
     );

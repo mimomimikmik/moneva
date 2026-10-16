@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import '../theme/color_themes.dart';
 import '../theme/app_theme.dart';
-import '../theme/theme_manager.dart';
+// import '../theme/color_themes.dart';
 
 class BottomNav extends StatelessWidget {
   final int currentIndex;
@@ -11,40 +10,36 @@ class BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: ThemeManager.current,
-      builder: (context, theme, _) {
-        return Container(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-          decoration: BoxDecoration(
-            color: theme.bgCard,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(28),
-              topRight: Radius.circular(28),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: theme.primary.withOpacity(0.1),
-                blurRadius: 20,
-                offset: const Offset(0, -5),
-              ),
-            ],
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(28),
+          topRight: Radius.circular(28),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withOpacity(0.1),
+            blurRadius: 20,
+            offset: const Offset(0, -5),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _navItem(0, Icons.home_rounded, 'Home', theme),
-              _navItem(1, Icons.add_circle_rounded, 'Catat', theme),
-              _navItem(2, Icons.bar_chart_rounded, 'Stats', theme),
-              _navItem(3, Icons.person_rounded, 'Profil', theme),
-            ],
-          ),
-        );
-      },
+        ],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          _navItem(0, Icons.home_rounded, 'Beranda'),
+          _navItem(1, Icons.camera_alt_rounded, 'Parser'),
+          _navItem(2, Icons.bar_chart_rounded, 'Transaksi'),
+          _navItem(3, Icons.auto_awesome_rounded, 'Layout'),
+          _navItem(4, Icons.menu_rounded, 'Menu'),
+        ],
+      ),
     );
   }
 
-  Widget _navItem(int index, IconData icon, String label, dynamic theme) {
+  Widget _navItem(int index, IconData icon, String label) {
     final active = currentIndex == index;
     return GestureDetector(
       onTap: () => onTap(index),
@@ -52,30 +47,30 @@ class BottomNav extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: EdgeInsets.symmetric(
-          horizontal: active ? 20 : 12,
-          vertical: 10,
+          horizontal: active ? 14 : 10,
+          vertical: 8,
         ),
         decoration: BoxDecoration(
-          color: active ? theme.primaryLight : Colors.transparent,
+          color: active ? AppColors.primaryLight : Colors.transparent,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               icon,
-              color: active ? theme.primaryDark : theme.textLight,
-              size: 24,
+              color: active ? AppColors.primaryDark : AppColors.textLight,
+              size: 22,
             ),
-            if (active) ...[
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: AppTextStyles.bodyBold.copyWith(
-                  color: theme.primaryDark,
-                  fontSize: 13,
-                ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: AppTextStyles.caption.copyWith(
+                color: active ? AppColors.primaryDark : AppColors.textLight,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                fontSize: 10,
               ),
-            ],
+            ),
           ],
         ),
       ),

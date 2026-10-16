@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'color_themes.dart';
 
 // ═══════════════════════════════════════════════════════════
@@ -10,9 +11,20 @@ class ThemeManager {
 
   static AppThemePalette get theme => current.value;
 
-  static void setTheme(String id) {
+  // ⬇️ Ubah jadi async & simpan ke Hive
+  static Future<void> setTheme(String id) async {
     current.value = MonevaThemes.byId(id);
+    try {
+      final box = Hive.box('settings');
+      await box.put('theme_id', id);
+    } catch (e) {
+      debugPrint('[THEME] Gagal simpan tema: $e');
+    }
   }
+
+  // static void setTheme(String id) {
+  //   current.value = MonevaThemes.byId(id);
+  // }
 
   // ═══ Helper akses warna (shortcut) ═══
   static Color get primary => theme.primary;

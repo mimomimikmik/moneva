@@ -1,5 +1,5 @@
-name: cantik_finance
-description: "Keuangan Cantik - Aplikasi catat keuangan untuk perempuan Indonesia"
+name: moneva
+description: "Moneva - Aplikasi catat keuangan aesthetic untuk perempuan Indonesia"
 publish_to: "none"
 version: 1.0.0+1
 
@@ -23,11 +23,22 @@ dependencies:
   speech_to_text: ^7.3.0
   image_picker: ^1.1.2
   google_mlkit_text_recognition: 0.13.1
+  shared_preferences: ^2.2.2 # ⬅️ TAMBAH: untuk simpan preferensi
+  flutter_launcher_icons: ^0.13.1 # ⬅️ TAMBAH: untuk icon
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^3.0.0
+
+# ═══ LAUNCHER ICON ═══
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/icon/app_icon.png"
+  adaptive_icon_background: "#FFB6D0"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  min_sdk_android: 21
 
 flutter:
   uses-material-design: true

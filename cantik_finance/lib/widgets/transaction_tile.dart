@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
-import '../theme/color_themes.dart';
+import '../theme/color_themes.dart' hide AppColors;
+// import '../theme/color_themes.dart';
 
 class TransactionTile extends StatelessWidget {
   final Map<String, dynamic> transaction;

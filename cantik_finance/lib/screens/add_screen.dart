@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
+import '../theme/color_themes.dart' hide AppColors;
 import '../theme/theme_manager.dart';
 import '../models/transaction.dart';
 import '../services/database_service.dart';
@@ -16,12 +17,14 @@ class AddScreen extends StatefulWidget {
   final VoidCallback? onSaved;
   final Map<String, dynamic>? existingTransaction;
   final bool autoStartVoice;
+  final bool autoStartScan;
 
   const AddScreen({
     super.key,
     this.onSaved,
     this.existingTransaction,
     this.autoStartVoice = false,
+    this.autoStartScan = false,
   });
 
   @override
@@ -60,6 +63,14 @@ class _AddScreenState extends State<AddScreen> {
       Future.delayed(const Duration(milliseconds: 800), () {
         if (mounted && _speechAvailable) {
           _toggleVoiceInput();
+        }
+      });
+    }
+
+    if (widget.autoStartScan) {
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (mounted) {
+          _pickAndScan(ImageSource.camera);
         }
       });
     }
@@ -1239,6 +1250,24 @@ class _AddScreenState extends State<AddScreen> {
 
   Future<void> _pickAndScan(ImageSource source) async {
     try {
+      // ⬇️ TAMBAH INI
+      if (source == ImageSource.camera) {
+        final status = await Permission.camera.status;
+        if (!status.isGranted) {
+          final result = await Permission.camera.request();
+          if (!result.isGranted) {
+            _showSnackbar('⚠️ Izin kamera dibutuhkan', AppColors.danger);
+            return;
+          }
+        }
+      } else {
+        // Galeri di Android 13+ tidak butuh izin, tapi di bawah itu butuh
+        final status = await Permission.photos.status;
+        if (!status.isGranted) {
+          await Permission.photos.request();
+        }
+      }
+      // ⬆️ SAMPAI SINI
       final picked = await _picker.pickImage(
         source: source,
         imageQuality: 90,
